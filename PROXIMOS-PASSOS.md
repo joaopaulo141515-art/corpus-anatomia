@@ -1,7 +1,10 @@
 # Onde paramos e próximos passos
 
-Site no ar: https://joaopaulo141515-art.github.io/corpus-anatomia/
-Cada `git push` na branch `main` publica sozinho pelo GitHub Actions (cerca de 1 minuto).
+> ⚠️ **Repositório PRIVADO** desde 2026-12-02, por pedido do dono. O site do GitHub Pages fica fora do ar enquanto isso.
+> **Quando estiver pronto para lançar: deixar público** (Settings → Danger Zone → Change visibility) ou publicar pela Vercel.
+
+Site (quando público): https://joaopaulo141515-art.github.io/corpus-anatomia/
+Cada `git push` na branch `main` publica sozinho pelo GitHub Actions (cerca de 1 minuto), desde que o repositório esteja público.
 
 ## Já pronto
 - **Corpo 3D** (`#/atlas`): 2.234 estruturas em português, 15 sistemas, busca, ficha ao tocar.
