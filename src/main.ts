@@ -1,0 +1,39 @@
+import './style.css';
+import { mountHome } from './views/home';
+import { mountAtlas } from './views/atlas';
+import { mountMovimento } from './views/movimento';
+import { mountQuiz } from './views/quiz';
+import { mountCreditos } from './views/creditos';
+import { icon } from './ui';
+
+type Cleanup = (() => void) | void;
+const app = document.getElementById('app')!;
+
+app.innerHTML = `
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Corpus, início"><span class="brand-mark"></span><span class="brand-name">Corpus<em>.</em></span></a>
+    <nav class="nav" aria-label="Seções">
+      <a href="#/atlas" data-r="atlas"><span class="ico">${icon('body')}</span><span class="lbl-m">Atlas <span class="txt-long">3D</span></span></a>
+      <a href="#/movimento" data-r="movimento"><span class="ico">${icon('play')}</span><span class="lbl-m">Movimento</span></a>
+      <a href="#/quiz" data-r="quiz"><span class="ico">${icon('target')}</span><span class="lbl-m">Quiz</span></a>
+    </nav>
+  </header>
+  <main id="view"></main>`;
+
+const view = document.getElementById('view')!;
+let cleanup: Cleanup;
+
+function route() {
+  const [, name = '', arg = ''] = location.hash.replace(/^#/, '').split('/');
+  cleanup?.();
+  view.innerHTML = '';
+  document.querySelectorAll<HTMLAnchorElement>('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.r === name));
+  window.scrollTo(0, 0);
+  if (name === 'atlas') cleanup = mountAtlas(view, decodeURIComponent(arg));
+  else if (name === 'movimento') cleanup = mountMovimento(view, arg);
+  else if (name === 'quiz') cleanup = mountQuiz(view);
+  else if (name === 'creditos') cleanup = mountCreditos(view);
+  else cleanup = mountHome(view);
+}
+addEventListener('hashchange', route);
+route();

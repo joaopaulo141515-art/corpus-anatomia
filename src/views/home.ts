@@ -1,0 +1,69 @@
+import { icon } from '../ui';
+
+const BASE = import.meta.env.BASE_URL;
+
+export function mountHome(root: HTMLElement) {
+  root.innerHTML = `
+  <section class="home">
+    <div class="hero">
+      <div>
+        <span class="mono eyebrow">Atlas de anatomia 3D · em português</span>
+        <h1>O corpo humano,<br/>por dentro e <em>em movimento.</em></h1>
+        <p class="lead">Gire, aproxime e toque em mais de 2 mil estruturas do corpo. Depois veja os músculos trabalhando num exercício real, com ângulos e forças medidos quadro a quadro.</p>
+        <div class="hero-cta">
+          <a class="btn primary" href="#/atlas">${icon('body')} Abrir o atlas 3D</a>
+          <a class="btn" href="#/movimento/flexao">${icon('play')} Ver anatomia em movimento</a>
+        </div>
+      </div>
+      <a class="hero-visual" href="#/movimento/flexao" aria-label="Abrir a flexão de braço">
+        <video autoplay muted loop playsinline preload="auto" poster="${BASE}mov/flexao.webp" src="${BASE}mov/flexao.mp4"></video>
+        <div class="tag">
+          <div><span class="mono muted">Tríceps · cotovelo</span><b>Flexão de braço</b></div>
+          <div class="readout" data-ang>—<small>ÂNGULO DO COTOVELO</small></div>
+        </div>
+      </a>
+    </div>
+
+    <div class="stats">
+      <div><b>2.234</b><span>estruturas anatômicas</span></div>
+      <div><b>15</b><span>sistemas do corpo</span></div>
+      <div><b>3</b><span>exercícios medidos</span></div>
+      <div><b>100%</b><span>em português</span></div>
+    </div>
+
+    <div class="cards">
+      <a class="card" href="#/atlas"><div class="bg" style="background-image:radial-gradient(circle at 50% 35%, rgba(255,91,71,.35), transparent 60%)"></div>
+        <span class="mono muted">01 · Explorar</span><h3>Atlas 3D</h3><p>Ligue e desligue sistemas, isole um osso, veja origem, inserção e inervação de cada músculo.</p><span class="go">Abrir atlas</span></a>
+      <a class="card" href="#/movimento"><div class="bg" style="background-image:url(${BASE}mov/rosca.webp)"></div>
+        <span class="mono muted">02 · Entender</span><h3>Anatomia em movimento</h3><p>Arraste a articulação e veja alavancas, tendões e tecidos reagindo em tempo real.</p><span class="go">Ver exercícios</span></a>
+      <a class="card" href="#/quiz"><div class="bg" style="background-image:url(${BASE}mov/panturrilha.webp)"></div>
+        <span class="mono muted">03 · Fixar</span><h3>Quiz no corpo</h3><p>“Toque no fêmur.” Responda direto no modelo 3D e descubra o que ainda precisa revisar.</p><span class="go">Começar quiz</span></a>
+    </div>
+
+    <div class="diffs">
+      <div class="diff"><span class="mono muted">Dados reais</span><b>Medido, não desenhado</b><p>Ângulos e braços de alavanca saem do vídeo, quadro a quadro, por visão computacional.</p></div>
+      <div class="diff"><span class="mono muted">Base aberta</span><b>Modelo científico</b><p>Malhas do BodyParts3D (DBCLS, Japão), com nomes ligados à ontologia anatômica FMA.</p></div>
+      <div class="diff"><span class="mono muted">No navegador</span><b>Sem instalar nada</b><p>Funciona no celular e no computador. Um link leva direto a qualquer estrutura.</p></div>
+      <div class="diff"><span class="mono muted">Em breve</span><b>Tutor com IA</b><p>Pergunte sobre a estrutura que está vendo e receba uma explicação do seu nível.</p></div>
+    </div>
+
+    <footer class="foot">
+      <span>Corpus · protótipo para estudo. Conteúdo em revisão por professores.</span>
+      <a href="#/creditos">Créditos e licenças</a>
+    </footer>
+  </section>`;
+
+  // O número no vídeo de capa acompanha o ângulo medido do cotovelo.
+  const video = root.querySelector('video')!;
+  const out = root.querySelector<HTMLElement>('[data-ang]')!;
+  let raf = 0, ang: number[] | null = null, fps = 24;
+  fetch(`${BASE}mov/flexao.json`).then((r) => r.json()).then((d) => { ang = d.ang; fps = d.fps; });
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    if (!ang) return;
+    const v = ang[Math.min(ang.length - 1, Math.round(video.currentTime * fps))];
+    if (v !== undefined) out.innerHTML = `${Math.round(v)}°<small>ÂNGULO DO COTOVELO</small>`;
+  };
+  tick();
+  return () => { cancelAnimationFrame(raf); video.pause(); };
+}
