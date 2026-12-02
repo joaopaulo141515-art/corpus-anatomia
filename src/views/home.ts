@@ -9,9 +9,9 @@ export function mountHome(root: HTMLElement) {
       <div>
         <span class="mono eyebrow">Atlas de anatomia 3D · em português</span>
         <h1>O corpo humano,<br/>por dentro e <em>em movimento.</em></h1>
-        <p class="lead">Gire, aproxime e toque em mais de 2 mil estruturas do corpo. Depois veja os músculos trabalhando num exercício real, com ângulos e forças medidos quadro a quadro.</p>
+        <p class="lead">Gire o corpo com o dedo, dobre cotovelos, joelhos e tornozelos e toque em qualquer uma das 2.234 estruturas para saber o que ela faz. Depois veja os músculos trabalhando num exercício real, medido quadro a quadro.</p>
         <div class="hero-cta">
-          <a class="btn primary" href="#/atlas">${icon('body')} Abrir o atlas 3D</a>
+          <a class="btn primary" href="#/atlas//mover">${icon('joint')} Mexer no corpo 3D</a>
           <a class="btn" href="#/movimento/flexao">${icon('play')} Ver anatomia em movimento</a>
         </div>
       </div>
@@ -33,9 +33,9 @@ export function mountHome(root: HTMLElement) {
 
     <div class="cards">
       <a class="card" href="#/atlas"><div class="bg" style="background-image:radial-gradient(circle at 50% 35%, rgba(255,91,71,.35), transparent 60%)"></div>
-        <span class="mono muted">01 · Explorar</span><h3>Atlas 3D</h3><p>Ligue e desligue sistemas, isole um osso, veja origem, inserção e inervação de cada músculo.</p><span class="go">Abrir atlas</span></a>
+        <span class="mono muted">01 · Explorar</span><h3>Corpo 3D</h3><p>Gire, dobre as articulações e toque em cada parte: osso, músculo, vaso ou nervo. Cada uma diz o que faz.</p><span class="go">Abrir o corpo 3D</span></a>
       <a class="card" href="#/movimento"><div class="bg" style="background-image:url(${BASE}mov/rosca.webp)"></div>
-        <span class="mono muted">02 · Entender</span><h3>Anatomia em movimento</h3><p>Arraste a articulação e veja alavancas, tendões e tecidos reagindo em tempo real.</p><span class="go">Ver exercícios</span></a>
+        <span class="mono muted">02 · Entender</span><h3>Anatomia em movimento</h3><p>Arraste a articulação no vídeo ou no modo 3D e veja alavancas, tendões e tecidos reagindo em tempo real.</p><span class="go">Ver exercícios</span></a>
       <a class="card" href="#/quiz"><div class="bg" style="background-image:url(${BASE}mov/panturrilha.webp)"></div>
         <span class="mono muted">03 · Fixar</span><h3>Quiz no corpo</h3><p>“Toque no fêmur.” Responda direto no modelo 3D e descubra o que ainda precisa revisar.</p><span class="go">Começar quiz</span></a>
     </div>

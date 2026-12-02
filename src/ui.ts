@@ -15,6 +15,7 @@ const P: Record<string, string> = {
   isolate: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  joint: '<circle cx="12" cy="12" r="2.6"/><path d="M4 4l6.2 6.2M13.8 13.8 20 20"/><path d="M13.8 10.2 20 6"/>',
   tissue: '<path d="M12 3v18"/><rect x="3" y="3" width="18" height="18" rx="3"/>',
 };
 export const icon = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n] ?? ''}</svg>`;

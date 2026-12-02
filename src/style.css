@@ -348,3 +348,54 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .quiz .stage { top: calc(var(--top) + 130px); }
 @media (max-width: 760px) { .quiz .stage { top: calc(var(--top) + 120px); } }
 .readouts > div:not(.big):last-child:nth-child(2) { grid-column: span 2; }
+
+/* painel de articulações */
+.pose { position: absolute; z-index: 7; right: 18px; top: calc(var(--top) + 16px); width: 320px; padding: 14px 16px 12px; }
+.pose-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.pose-head b { font-family: var(--serif); font-weight: 400; font-size: 24px; }
+.pose-head .icon-btn { width: 32px; height: 32px; }
+.pose-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: end; padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.pose-row:first-of-type { border-top: 0; }
+.pose-row b { display: block; font-size: 14px; font-weight: 600; }
+.pose-row small { color: var(--muted); font-size: 12px; }
+.pose-row output { font-family: var(--mono); color: var(--teal); font-size: 18px; }
+.pose-row input { grid-column: 1 / -1; width: 100%; }
+.pose-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pose-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.4; }
+.pose-btn { border: 0; background: var(--coral); color: #fff; font-weight: 600; }
+.pose-btn:hover { background: #ff7260; }
+.pose-btn.on { background: var(--teal); color: #0a0a0c; }
+@media (max-width: 760px) {
+  .pose { left: 8px; right: 8px; top: auto; width: auto; bottom: 66px; padding: 10px 14px 10px; }
+  .pose-head b { font-size: 20px; }
+  .pose-row { padding: 6px 0 2px; }
+  .pose-note { display: none; }
+}
+@media (max-width: 760px) {
+  .pose-head { margin-bottom: 0; }
+  .pose-head b { font-size: 17px; }
+  .pose-row { grid-template-columns: 82px 1fr 44px; align-items: center; gap: 8px; padding: 0; border-top: 0; }
+  .pose-row small { display: none; }
+  .pose-row b { font-size: 13px; }
+  .pose-row input { grid-column: 2; grid-row: 1; height: 34px; }
+  .pose-row output { grid-column: 3; grid-row: 1; font-size: 14px; text-align: right; }
+  .pose-actions { margin-top: 4px; }
+}
+.faz { border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; background: linear-gradient(135deg, rgba(79,214,200,0.14), rgba(79,214,200,0.04)); border: 1px solid rgba(79,214,200,0.3); }
+.faz .mono { color: var(--teal); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+.faz p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; color: var(--text); }
+
+/* modo 3D na página de movimento */
+.viewer .stage3d { position: absolute; inset: 0; z-index: 2; background: radial-gradient(900px 700px at 50% 40%, #1b1a1f 0%, #0b0b0e 70%); }
+.viewer .stage3d canvas { display: block; touch-action: none; }
+.viewer .stage3d .loading { position: absolute; }
+.viewer.is3d .cam, .viewer.is3d .divider { visibility: hidden; }
+.viewer .modo { position: absolute; left: 14px; bottom: 14px; z-index: 4; display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(10,10,12,0.72); backdrop-filter: blur(12px); border: 1px solid var(--line-2); }
+.viewer .modo button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.viewer .modo button svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.viewer .modo button.on { background: var(--text); color: #111; }
+.viewer .modo button[data-modo="3d"]:not(.on) { color: var(--teal); }
+.viewer .info3d { position: absolute; left: 14px; right: 70px; bottom: 66px; z-index: 4; padding: 12px 14px; border-radius: 14px; background: rgba(10,10,12,0.82); backdrop-filter: blur(14px); border: 1px solid rgba(79,214,200,0.35); }
+.viewer .info3d b { font-family: var(--serif); font-weight: 400; font-size: 20px; display: block; line-height: 1.1; }
+.viewer .info3d p { margin: 6px 0 6px; font-size: 14px; line-height: 1.45; color: #d6d0c7; }
+.viewer .info3d a { color: var(--teal); font-size: 13px; text-decoration: none; }

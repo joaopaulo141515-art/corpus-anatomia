@@ -11,6 +11,33 @@ export interface Part {
 }
 export interface Atlas { version: string; parts: Part[]; chunks: { url: string; bytes: number }[]; triangles: number }
 export type View = 'frente' | 'costas' | 'lado' | 'tres-quartos';
+export interface Pose { cotovelo: number; joelho: number; tornozelo: number }
+
+// Pivôs das articulações no modelo (metros; y para cima, x positivo = lado esquerdo do corpo).
+const ELBOW = { x: 0.215, y: 1.115, z: -0.015, band: 0.035 };
+const KNEE = { x: 0.085, y: 0.45, z: -0.012, band: 0.045 };
+const ANKLE = { x: 0.075, y: 0.075, z: -0.03, band: 0.025 };
+const D2R = Math.PI / 180;
+
+/** Classifica cada estrutura para dobrar: 1 = braço, 2 = perna, 3 = pele (decide por vértice). */
+function limbOf(p: Part): number {
+  const [[x0, y0], [x1]] = p.bounds;
+  if (p.system === 'integumentary') return 3;
+  const ax0 = Math.min(Math.abs(x0), Math.abs(x1)), ax1 = Math.max(Math.abs(x0), Math.abs(x1));
+  const oneSide = x0 * x1 > 0;
+  if (oneSide && y0 > 0.55 && y0 < 1.15 && ax0 > 0.1 && ax1 > 0.17) return 1;
+  if (y0 < KNEE.y + KNEE.band && p.bounds[1][1] > 0) return 2;
+  return 0;
+}
+/** Ossos não entortam: giram inteiros com o segmento onde está o seu centro. */
+function rigidOf(p: Part, limb: number): [number, number] {
+  if (p.system !== 'skeletal' || limb === 0 || limb === 3) return [-1, -1];
+  const cy = (p.bounds[0][1] + p.bounds[1][1]) / 2;
+  if (limb === 1) return [cy < ELBOW.y ? 1 : 0, -1];
+  if (/patella/i.test(p.name)) return [0.55, 0];
+  return [cy < KNEE.y ? 1 : 0, cy < ANKLE.y ? 1 : 0];
+}
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 let atlasPromise: Promise<Atlas> | null = null;
 export function loadAtlas(): Promise<Atlas> {
@@ -64,7 +91,13 @@ export class AtlasScene {
   private frame = 0;
   private ready = false;
   private abort = new AbortController();
-  private uniforms = { focus: { value: 0 }, hasSel: { value: 0 }, time: { value: 0 } };
+  private uniforms = { focus: { value: 0 }, hasSel: { value: 0 }, time: { value: 0 }, pose: { value: new T.Vector3() } };
+  private pose: Pose = { cotovelo: 0, joelho: 0, tornozelo: 0 };
+  private rest: (Float32Array | undefined)[] = [];
+  private restBounds: T.Box3[] = [];
+  private limbs: Int8Array = new Int8Array(0);
+  private rigid: [number, number][] = [];
+  private pickTimer = 0;
   private camAnim: { from: T.Vector3; to: T.Vector3; tFrom: T.Vector3; tTo: T.Vector3; t: number } | null = null;
   private opts: Options;
   private index = new Map<string, number>();
@@ -80,6 +113,9 @@ export class AtlasScene {
     this.stateTex = new T.DataTexture(this.data, this.width, 1, T.RGBAFormat, T.FloatType);
     this.selTex = new T.DataTexture(this.sel, this.width, 1);
     this.bounds = atlas.parts.map((p) => new T.Box3(new T.Vector3().fromArray(p.bounds[0]), new T.Vector3().fromArray(p.bounds[1])));
+    this.restBounds = this.bounds.map((b) => b.clone());
+    this.limbs = Int8Array.from(atlas.parts.map(limbOf));
+    this.rigid = atlas.parts.map((p, i) => rigidOf(p, this.limbs[i]));
     try {
       this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch {
@@ -139,8 +175,40 @@ export class AtlasScene {
       sh.uniforms.uFocus = this.uniforms.focus;
       sh.uniforms.uHasSel = this.uniforms.hasSel;
       sh.uniforms.uTime = this.uniforms.time;
-      sh.vertexShader = 'attribute float partIndex; uniform sampler2D partState; uniform sampler2D selState; uniform float stateWidth; varying float vVis; varying vec4 vSel;\n' + sh.vertexShader;
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 suv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 st = texture2D(partState, suv); transformed += st.xyz; vVis = st.w; vSel = texture2D(selState, suv);');
+      sh.uniforms.uPose = this.uniforms.pose;
+      sh.vertexShader = `attribute float partIndex; attribute vec3 limb; uniform sampler2D partState; uniform sampler2D selState; uniform float stateWidth; uniform vec3 uPose; varying float vVis; varying vec4 vSel;
+        mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
+        float wBelow(float y, float py, float b) { return 1.0 - smoothstep(py - b, py + b, y); }
+        // devolve as duas rotações (articulação de cima e de baixo) e seus pivôs
+        void limbPose(vec3 p, out vec3 pvA, out float aA, out vec3 pvB, out float aB) {
+          pvA = vec3(0.); pvB = vec3(0.); aA = 0.; aB = 0.;
+          float kind = limb.x;
+          float sx = p.x < 0. ? -1. : 1.;
+          if (kind > 2.5) { // pele: decide pela posição
+            if (abs(p.x) > 0.175 && p.y > 0.6 && p.y < 1.3) kind = 1.; else if (p.y < 0.5) kind = 2.; else kind = 0.;
+          }
+          if (kind < 0.5) return;
+          if (kind < 1.5) {
+            pvA = vec3(sx * ${ELBOW.x}, ${ELBOW.y}, ${ELBOW.z});
+            float w = limb.y >= 0. ? limb.y : wBelow(p.y, ${ELBOW.y}, ${ELBOW.band});
+            aA = -uPose.x * w;
+          } else {
+            pvA = vec3(sx * ${KNEE.x}, ${KNEE.y}, ${KNEE.z});
+            pvB = vec3(sx * ${ANKLE.x}, ${ANKLE.y}, ${ANKLE.z});
+            float wk = limb.y >= 0. ? limb.y : wBelow(p.y, ${KNEE.y}, ${KNEE.band});
+            float wa = limb.z >= 0. ? limb.z : wBelow(p.y, ${ANKLE.y}, ${ANKLE.band}) * step(abs(p.x), 0.2);
+            aA = uPose.y * wk; aB = uPose.z * wa;
+          }
+        }
+` + sh.vertexShader;
+      sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 lpA, lpB; float laA, laB; limbPose(position, lpA, laA, lpB, laB);
+        mat3 lrA = rotX(laA), lrB = rotX(laB);
+        objectNormal = lrA * (lrB * objectNormal);`);
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed = lrB * (transformed - lpB) + lpB;
+        transformed = lrA * (transformed - lpA) + lpA;
+        vec2 suv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 st = texture2D(partState, suv); transformed += st.xyz; vVis = st.w; vSel = texture2D(selState, suv);`);
       sh.fragmentShader = 'varying float vVis; varying vec4 vSel; uniform float uFocus; uniform float uHasSel; uniform float uTime;\n' + sh.fragmentShader;
       sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vVis < 0.5) discard;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -177,6 +245,11 @@ export class AtlasScene {
         g.boundingBox = this.bounds[i].clone(); g.computeBoundingSphere();
         const pick = new T.Mesh(g); pick.matrixAutoUpdate = false; this.pickers[i] = pick;
         g.setAttribute('partIndex', new T.BufferAttribute(new Float32Array(p.vertexCount).fill(i), 1));
+        const lb = this.limbs[i], [r1, r2] = this.rigid[i];
+        const la = new Float32Array(p.vertexCount * 3);
+        for (let v = 0; v < p.vertexCount; v++) { la[v * 3] = lb; la[v * 3 + 1] = r1; la[v * 3 + 2] = r2; }
+        g.setAttribute('limb', new T.BufferAttribute(la, 3));
+        if (lb) { this.rest[i] = new Float32Array(buf, p.positions, p.vertexCount * 3).slice(); pick.geometry = g.clone(); pick.geometry.setAttribute('position', new T.BufferAttribute(this.rest[i]!.slice(), 3)); }
         const list = groups.get(p.system) ?? []; list.push(g); groups.set(p.system, list);
       });
       groups.forEach((gs, sys) => {
@@ -203,6 +276,48 @@ export class AtlasScene {
   setMarks(marks: Map<string, 'certo' | 'errado' | 'alvo'>) { this.marks = new Map(marks); this.sync(); }
   setIsolate(on: boolean) { this.isolate = on; this.sync(); if (on) this.frameParts([...this.selected]); }
   setFocus(on: boolean) { this.focusTarget = on ? 1 : 0; this.dirty = true; }
+  getPose(): Pose { return { ...this.pose }; }
+  /** Dobra cotovelos, joelhos e tornozelos (graus de flexão; tornozelo positivo = ponta do pé para baixo). */
+  setPose(p: Partial<Pose>) {
+    this.pose = { ...this.pose, ...p };
+    this.uniforms.pose.value.set(this.pose.cotovelo * D2R, this.pose.joelho * D2R, this.pose.tornozelo * D2R);
+    this.dirty = true;
+    clearTimeout(this.pickTimer);
+    this.pickTimer = window.setTimeout(() => this.updatePickers(), 140);
+  }
+  private updatePickers() {
+    const a = this.uniforms.pose.value;
+    const rot = (y: number, z: number, py: number, pz: number, ang: number): [number, number] => {
+      const c = Math.cos(ang), s = Math.sin(ang), dy = y - py, dz = z - pz;
+      return [c * dy - s * dz + py, s * dy + c * dz + pz];
+    };
+    this.rest.forEach((src, i) => {
+      const mesh = this.pickers[i]; if (!src || !mesh) return;
+      const kind0 = this.limbs[i], [r1, r2] = this.rigid[i];
+      const attr = mesh.geometry.getAttribute('position') as T.BufferAttribute;
+      const dst = attr.array as Float32Array;
+      const box = new T.Box3();
+      for (let v = 0; v < src.length; v += 3) {
+        const x = src[v]; let y = src[v + 1], z = src[v + 2];
+        let kind = kind0;
+        if (kind === 3) kind = Math.abs(x) > 0.175 && y > 0.6 && y < 1.3 ? 1 : y < 0.5 ? 2 : 0;
+        if (kind === 1) {
+          const w = r1 >= 0 ? r1 : 1 - smooth(ELBOW.y - ELBOW.band, ELBOW.y + ELBOW.band, y);
+          [y, z] = rot(y, z, ELBOW.y, ELBOW.z, -a.x * w);
+        } else if (kind === 2) {
+          const wa = r2 >= 0 ? r2 : (1 - smooth(ANKLE.y - ANKLE.band, ANKLE.y + ANKLE.band, y)) * (Math.abs(x) <= 0.2 ? 1 : 0);
+          [y, z] = rot(y, z, ANKLE.y, ANKLE.z, a.z * wa);
+          const wk = r1 >= 0 ? r1 : 1 - smooth(KNEE.y - KNEE.band, KNEE.y + KNEE.band, src[v + 1]);
+          [y, z] = rot(y, z, KNEE.y, KNEE.z, a.y * wk);
+        }
+        dst[v] = x; dst[v + 1] = y; dst[v + 2] = z;
+        box.expandByPoint(new T.Vector3(x, y, z));
+      }
+      attr.needsUpdate = true; mesh.geometry.computeBoundingSphere(); mesh.geometry.boundingBox = box.clone();
+      this.bounds[i] = box;
+    });
+  }
+
   isVisible(id: string) { const i = this.index.get(id); return i !== undefined && this.data[i * 4 + 3] > 0.5; }
 
   private sync() {

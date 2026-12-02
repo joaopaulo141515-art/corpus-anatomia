@@ -1,11 +1,18 @@
-import { AtlasScene, loadAtlas, type Atlas, type Part, type View } from '../atlas/scene';
+import { AtlasScene, loadAtlas, type Atlas, type Part, type View, type Pose } from '../atlas/scene';
 import { SYSTEMS, SYSTEM_BY_ID, DEFAULT_VISIBLE, PRESETS, type SystemId } from '../data/systems';
 import { fichaFor } from '../data/fichas';
+import { explicar } from '../data/funcao';
 import { esc, icon, norm } from '../ui';
 
 const VIEWS: [View, string][] = [['frente', 'Frente'], ['tres-quartos', '3/4'], ['lado', 'Lado'], ['costas', 'Costas']];
 
-export function mountAtlas(root: HTMLElement, initialId = '') {
+const JUNTAS = [
+  { id: 'cotovelo', nome: 'Cotovelos', dica: 'Flexão: bíceps e braquial', max: 145 },
+  { id: 'joelho', nome: 'Joelhos', dica: 'Flexão: isquiotibiais', max: 135 },
+  { id: 'tornozelo', nome: 'Tornozelos', dica: 'Ponta do pé: panturrilha', max: 45 },
+] as const;
+
+export function mountAtlas(root: HTMLElement, initialId = '', modo = '') {
   root.innerHTML = `
   <section class="atlas">
     <div class="grid-bg"></div>
@@ -23,11 +30,18 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
     </aside>
     <div class="mobile-sys"></div>
     <aside class="inspector panel" aria-live="polite"></aside>
+    <div class="pose panel" hidden>
+      <div class="pose-head"><b>Mexer as articulações</b><button class="icon-btn" data-act="pose" title="Fechar">${icon('x')}</button></div>
+      ${JUNTAS.map((j) => `<label class="pose-row"><span><b>${j.nome}</b><small>${j.dica}</small></span><output data-out="${j.id}">0°</output><input type="range" min="0" max="${j.max}" value="0" step="1" data-pose="${j.id}" aria-label="${j.nome}" /></label>`).join('')}
+      <div class="pose-actions"><button class="btn sm" data-act="anima">${icon('play')}<span>Animar</span></button><button class="btn sm" data-act="zera">${icon('reset')}<span>Esticar tudo</span></button></div>
+      <p class="pose-note">Toque em qualquer parte, mesmo dobrada, para ver o que ela faz.</p>
+    </div>
     <div class="toolbar panel">
       <div class="seg views"></div>
       <span class="sep"></span>
       <button class="icon-btn hide-m" data-act="zoomin" title="Aproximar">${icon('plus')}</button>
       <button class="icon-btn hide-m" data-act="zoomout" title="Afastar">${icon('minus')}</button>
+      <button class="btn sm pose-btn" data-act="pose" title="Dobrar cotovelos, joelhos e tornozelos">${icon('joint')}<span>Mexer</span></button>
       <button class="icon-btn" data-act="focus" title="Modo foco: escurece o resto">${icon('focus')}</button>
       <button class="icon-btn" data-act="reset" title="Recomeçar">${icon('reset')}</button>
     </div>
@@ -69,11 +83,49 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'zoomin') scene?.zoom(0.75);
     if (act === 'zoomout') scene?.zoom(1.33);
+    if (act === 'pose') togglePose();
+    if (act === 'anima') toggleAnim();
+    if (act === 'zera') { stopAnim(); setPose({ cotovelo: 0, joelho: 0, tornozelo: 0 }); }
     if (act === 'focus') { focus = !focus; scene?.setFocus(focus); syncToolbar(); }
     if (act === 'reset') { select(null); isolate = false; scene?.setIsolate(false); visible = [...DEFAULT_VISIBLE]; applyVisible(); setView('tres-quartos'); }
     const v = t.closest<HTMLElement>('[data-view]')?.dataset.view as View | undefined;
     if (v) setView(v);
   });
+  // ---------- articulações ----------
+  const posePanel = $<HTMLDivElement>('.pose');
+  let animRaf = 0, animT = 0;
+  const setPose = (p: Partial<Pose>) => {
+    scene?.setPose(p);
+    const cur = scene?.getPose() ?? { cotovelo: 0, joelho: 0, tornozelo: 0, ...p };
+    JUNTAS.forEach((j) => {
+      const v = Math.round(cur[j.id]);
+      const inp = posePanel.querySelector<HTMLInputElement>(`[data-pose=${j.id}]`)!; inp.value = String(v);
+      inp.style.setProperty('--p', `${(v / j.max) * 100}%`);
+      posePanel.querySelector(`[data-out=${j.id}]`)!.textContent = `${v}°`;
+    });
+  };
+  const togglePose = (on = posePanel.hidden) => {
+    posePanel.hidden = !on; $('[data-act=pose].pose-btn').classList.toggle('on', on);
+    if (on) { insp.classList.remove('open'); if (view === 'frente' || view === 'costas') setView('lado'); }
+  };
+  const stopAnim = () => { cancelAnimationFrame(animRaf); animRaf = 0; $('[data-act=anima]').innerHTML = `${icon('play')}<span>Animar</span>`; };
+  const toggleAnim = () => {
+    if (animRaf) return stopAnim();
+    $('[data-act=anima]').innerHTML = `${icon('pause')}<span>Parar</span>`;
+    let last = performance.now();
+    const step = (t: number) => {
+      animT += (t - last) / 1000; last = t;
+      const k = (1 - Math.cos(animT * 1.6)) / 2, k2 = (1 - Math.cos(animT * 1.6 + 1.2)) / 2;
+      setPose({ cotovelo: k * 130, joelho: k2 * 110, tornozelo: k * 35 });
+      animRaf = requestAnimationFrame(step);
+    };
+    animRaf = requestAnimationFrame(step);
+  };
+  posePanel.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement; if (!t.dataset.pose) return;
+    stopAnim(); setPose({ [t.dataset.pose]: +t.value } as Partial<Pose>);
+  });
+
   const setView = (v: View) => { view = v; scene?.setView(v); syncToolbar(); };
   const syncToolbar = () => {
     $('.views').innerHTML = VIEWS.map(([id, n]) => `<button data-view="${id}" class="${id === view ? 'on' : ''}">${n}</button>`).join('');
@@ -125,8 +177,10 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
     if (isolate) scene?.setIsolate(true);
     const sys = SYSTEM_BY_ID[p.system];
     const f = fichaFor(p.name);
+    const g = explicar(p);
+    const faz = f?.acao ?? g.faz;
     const row = (k: string, v?: string) => (v ? `<div><dt class="mono">${k}</dt><dd>${esc(v)}</dd></div>` : '');
-    const facts = f ? [row('Origem', f.origem), row('Inserção', f.insercao), row('Ação', f.acao), row('Inervação', f.inervacao), row('Irrigação', f.irrigacao), row('Articula-se com', f.articula)].join('') : '';
+    const facts = f ? [row('Origem', f.origem), row('Inserção', f.insercao), row('Inervação', f.inervacao), row('Irrigação', f.irrigacao), row('Articula-se com', f.articula)].join('') : '';
     insp.innerHTML = `
       <div class="insp-head">
         <span class="sysbadge mono"><i style="background:${sys.cor}"></i>${sys.nome}</span>
@@ -140,16 +194,17 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
         <button class="btn sm" data-copy>${icon('arrow')} Compartilhar</button>
       </div>
       <div class="insp-body">
-        <p>${esc(f?.resumo ?? sys.descricao)}</p>
+        <div class="faz"><span class="mono">O que faz</span><p>${esc(faz)}</p></div>
+        <p>${esc(f?.resumo ?? g.resumo)}</p>
         ${facts ? `<dl class="facts">${facts}</dl>` : ''}
         ${f?.clinica ? `<div class="clinic"><span class="mono">Correlação clínica</span><p>${esc(f.clinica)}</p></div>` : ''}
-        ${!f ? `<p class="review-note">Ficha completa desta estrutura ainda não escrita. O texto acima descreve o sistema ${esc(sys.nome.toLowerCase())}.</p>` : ''}
+        ${!f ? `<p class="review-note">Explicação gerada pelo tipo e pela região da estrutura. A ficha detalhada (origem, inserção, inervação) ainda vai ser escrita.</p>` : ''}
         <div class="ask"><b>${icon('spark')} Tutor com IA <span class="mono" style="color:var(--gold)">em breve</span></b>
           <p>Pergunte qualquer coisa sobre esta estrutura e receba a resposta apontando no modelo.</p>
           <div class="qs"><span class="chip">O que acontece se lesionar?</span><span class="chip">Como cai na prova?</span></div></div>
         <p class="review-note">Nome traduzido automaticamente do inglês e conteúdo gerado para o protótipo. Revisão por professor de anatomia pendente.</p>
       </div>`;
-    insp.classList.add('open');
+    insp.classList.add('open'); if (innerWidth < 760) togglePose(false);
     (label.firstElementChild as HTMLElement).textContent = p.pt.replace(/ \(lado (esquerdo|direito)\)/, '');
   };
   insp.addEventListener('click', (e) => {
@@ -181,6 +236,7 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
       onProgress: (n) => { ($('[data-pct]') as HTMLElement).textContent = `${n}%`; ($('.loading .bar i') as HTMLElement).style.width = `${n}%`; },
       onReady: () => {
         $('.loading').remove();
+        if (modo === 'mover') { togglePose(true); setTimeout(() => !animRaf && toggleAnim(), 600); }
         if (initialId) { const p = a.parts.find((x) => x.id === initialId); if (p) { if (!visible.includes(p.system)) { visible.push(p.system); applyVisible(); } select(p, true); } }
       },
       onError: (m) => { $('.loading').innerHTML = `<div class="serif">Algo deu errado</div><p class="muted">${esc(m)}</p>`; },
@@ -195,5 +251,5 @@ export function mountAtlas(root: HTMLElement, initialId = '') {
     scene.setVisible(visible); scene.setFocus(focus);
   }).catch((e) => { $('.loading').innerHTML = `<div class="serif">Não carregou</div><p class="muted">${esc((e as Error).message)}</p>`; });
 
-  return () => { disposed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); scene?.dispose(); };
+  return () => { disposed = true; cancelAnimationFrame(raf); removeEventListener('keydown', onKey); cancelAnimationFrame(animRaf); scene?.dispose(); };
 }

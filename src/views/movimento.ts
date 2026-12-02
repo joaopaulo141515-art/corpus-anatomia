@@ -1,6 +1,8 @@
 import { MOVIMENTOS, TECIDOS_PT, type Movimento } from '../data/movimentos';
 import { esc, icon, norm } from '../ui';
-import { loadAtlas } from '../atlas/scene';
+import { AtlasScene, loadAtlas, type Atlas, type Pose } from '../atlas/scene';
+import { fichaFor } from '../data/fichas';
+import { explicar } from '../data/funcao';
 
 type Data = Record<string, any> & { sw: number; sh: number; fps: number; n: number; anchors: Record<string, [number, number][]>; chapters: { cam: [number, number, number] }[]; tissue: { name: string; ref: number[]; out: number[] }[] };
 const BASE = import.meta.env.BASE_URL;
@@ -18,6 +20,9 @@ export function mountMovimento(root: HTMLElement, id: string) {
           <svg class="ov" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
         <div class="divider"></div>
+        <div class="stage3d" hidden><div class="loading"><div class="serif">Montando o 3D…</div><div class="bar"><i></i></div></div></div>
+        <div class="info3d" hidden></div>
+        <div class="modo seg"><button data-modo="video" class="on">${icon('play')}Vídeo</button><button data-modo="3d">${icon('body')}3D</button></div>
         <div class="hud"><span class="mono live">Medido ao vivo</span><span class="mono muted" data-view></span></div>
         <button class="icon-btn play" title="Pausar">${icon('pause')}</button>
       </div>
@@ -71,6 +76,51 @@ export function mountMovimento(root: HTMLElement, id: string) {
     video.play().catch(() => setPlaying(false));
     loop();
   });
+
+  // ---------- modo 3D: o mesmo controle dobra o boneco ----------
+  const POSE: Record<string, (d: Data, f: number) => Partial<Pose>> = {
+    flexao: (d, f) => ({ cotovelo: 180 - d.ang[f] }),
+    rosca: (d, f) => ({ cotovelo: d.theta[f] }),
+    panturrilha: (d, f) => ({ tornozelo: (Math.max(0, d.heel[f]) / (d.maxHeel || 70)) * 40 }),
+  };
+  const stage3d = $<HTMLDivElement>('.stage3d'), info3d = $<HTMLDivElement>('.info3d');
+  let scene3d: AtlasScene | null = null, atlas3d: Atlas | null = null, modo3d = false, alvo3d: string[] = [];
+  const abrir3d = () => {
+    if (scene3d || !atlas3d) return;
+    const a = atlas3d;
+    const q = norm(mov.atlasBusca);
+    alvo3d = a.parts.filter((p) => norm(p.pt).includes(q)).map((p) => p.id);
+    scene3d = new AtlasScene(stage3d, a, {
+      onProgress: (n) => { const i = stage3d.querySelector<HTMLElement>('.bar i'); if (i) i.style.width = `${n}%`; },
+      onReady: () => {
+        stage3d.querySelector('.loading')?.remove();
+        scene3d!.setView('lado', true);
+        const esq = alvo3d.filter((id) => /esquerdo/.test(a.parts.find((p) => p.id === id)!.pt));
+        setTimeout(() => scene3d?.frameParts(esq.length ? esq : alvo3d), 200);
+        lastFrame = -1;
+      },
+      onSelect: (id) => {
+        const p = id ? a.parts.find((x) => x.id === id) : null;
+        scene3d!.setSelected(p ? [p.id] : alvo3d);
+        if (!p) { info3d.hidden = true; return; }
+        const f = fichaFor(p.name), g = explicar(p);
+        info3d.hidden = false;
+        info3d.innerHTML = `<b>${esc(p.pt)}</b><p>${esc(f?.acao ?? g.faz)}</p><a href="#/atlas/${encodeURIComponent(p.id)}">Ficha completa →</a>`;
+      },
+    });
+    scene3d.setVisible(['skeletal', 'muscular', 'connective']);
+    scene3d.setSelected(alvo3d);
+    scene3d.setFocus(false);
+  };
+  const setModo = (m: 'video' | '3d') => {
+    modo3d = m === '3d';
+    viewer.classList.toggle('is3d', modo3d);
+    stage3d.hidden = !modo3d; if (!modo3d) info3d.hidden = true;
+    root.querySelectorAll<HTMLElement>('[data-modo]').forEach((b) => b.classList.toggle('on', b.dataset.modo === m));
+    if (modo3d) { if (atlas3d) abrir3d(); else loadAtlas().then((a) => { atlas3d = a; if (modo3d && !disposed) abrir3d(); }); }
+    lastFrame = -1;
+  };
+  root.querySelector('.modo')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-modo]'); if (b) setModo(b.dataset.modo as 'video' | '3d'); });
 
   // O botão do atlas abre direto no músculo do exercício (lado esquerdo).
   loadAtlas().then((a) => {
@@ -158,6 +208,7 @@ export function mountMovimento(root: HTMLElement, id: string) {
     range.style.setProperty('--p', `${((sv - +range.min) / (+range.max - +range.min)) * 100}%`);
     const ph = root.querySelector('[data-ph]'); if (ph) { const x = (f / (data.n - 1)) * 400; ph.setAttribute('x1', String(x)); ph.setAttribute('x2', String(x)); }
     drawOverlay(f);
+    if (modo3d && scene3d && POSE[mov.id]) scene3d.setPose(POSE[mov.id](data, f));
   };
 
   const drawOverlay = (f: number) => {
@@ -188,7 +239,7 @@ export function mountMovimento(root: HTMLElement, id: string) {
     svg.innerHTML = out;
   };
 
-  return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); video.pause(); video.removeAttribute('src'); video.load(); tissue?.dispose(); };
+  return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); video.pause(); video.removeAttribute('src'); video.load(); tissue?.dispose(); scene3d?.dispose(); };
 }
 
 /** Classifica cada pixel do vídeo pelo tecido mais próximo em cor (osso, músculo, gordura, tendão, pele). */
