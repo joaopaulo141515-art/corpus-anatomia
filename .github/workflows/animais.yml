@@ -1,0 +1,49 @@
+# Toda segunda-feira: vê se o Vet Atlas tem animais, modelos ou textos novos, converte, traduz e deixa pronto
+# no ramo auto/animais para conferir. Nunca mexe no main sozinho.
+name: Atualizar animais
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: animais }
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Baixar o Vet Atlas e ver se mudou
+        id: ver
+        run: |
+          git clone -q --depth 1 https://github.com/Ketbome/vet-atlas "$RUNNER_TEMP/vet"
+          novo=$(git -C "$RUNNER_TEMP/vet" rev-parse HEAD)
+          [ "$novo" = "$(cat scripts/vet-atlas.versao)" ] && echo "mudou=nao" >> "$GITHUB_OUTPUT" || echo "mudou=sim" >> "$GITHUB_OUTPUT"
+          echo "$novo" > scripts/vet-atlas.versao
+      - name: Converter os modelos
+        if: steps.ver.outputs.mudou == 'sim'
+        run: |
+          npm install --prefix scripts/modelos
+          node scripts/modelos/animais.mjs "$RUNNER_TEMP/vet" public/models
+      - uses: actions/setup-python@v7
+        if: steps.ver.outputs.mudou == 'sim'
+        with: { python-version: '3.12' }
+      - name: Traduzir o que é novo
+        if: steps.ver.outputs.mudou == 'sim'
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers sentencepiece sacremoses
+          python scripts/traduzir_animais.py "$RUNNER_TEMP/vet" 60
+      - name: Conferir se o app monta e guardar no ramo auto/animais
+        if: steps.ver.outputs.mudou == 'sim'
+        run: |
+          npm ci && npm run build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B auto/animais
+          git add public/models scripts/cache-traducao.json scripts/vet-atlas.versao
+          git commit -m "Atualizar animais a partir do Vet Atlas"
+          git push --force origin auto/animais

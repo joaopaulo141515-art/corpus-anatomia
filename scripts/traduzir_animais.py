@@ -1,0 +1,92 @@
+"""Traduz as fichas do Vet Atlas (espanhol, CC BY-SA 4.0) para português e grava
+public/models/<animal>/fichas.json. Guarda cada frase em scripts/cache-traducao.json,
+então pode parar e continuar de onde parou.
+    pip install transformers sentencepiece torch sacremoses
+    python scripts/traduzir_animais.py <clone do vet-atlas> [minutos máximos]
+"""
+import json, os, re, sys, time, glob
+R, LIMITE = sys.argv[1], float(sys.argv[2]) * 60 if len(sys.argv) > 2 else 1e9
+AQUI = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.dirname(AQUI)
+CACHE = os.path.join(AQUI, 'cache-traducao.json')
+cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
+SP = {'dog': 'cachorro', 'cat': 'gato', 'horse': 'cavalo', 'cow': 'vaca'}
+GLOSS = json.load(open(os.path.join(AQUI, 'glossario-animais.json')))
+
+def campos(t):
+    """front matter simples + seções de um .mdx"""
+    m = re.match(r'---\n(.*?)\n---\n?(.*)', t, re.S); cab, corpo = m.group(1), m.group(2)
+    um = lambda k: (lambda x: x.group(1).strip().strip('"') if x else '')(re.search(rf'^{k}: (.*)$', cab, re.M))
+    kp = re.search(r'^keyPoints:\n((?:  - .*\n?)+)', cab, re.M)
+    pontos = [re.sub(r'^\s*- ', '', l).strip().strip('"') for l in kp.group(1).splitlines()] if kp else []
+    sec = {h.strip(): b.strip() for h, b in re.findall(r'^## (.*?)\n(.*?)(?=^## |\Z)', corpo, re.M | re.S)}
+    return um('title'), um('summary'), pontos, sec
+def limpo(s):
+    s = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', s); s = re.sub(r'<[^>]+>', '', s)
+    s = re.sub(r'\*+([^*]+)\*+', r'\1', s); s = re.sub(r'^\s*(#+|-|\d+\.)\s*', '', s, flags=re.M)
+    return re.sub(r'\s+', ' ', s).strip()
+paras = lambda b: [limpo(p) for p in re.split(r'\n\s*\n|\n(?=\s*- )', b) if limpo(p)]
+frases = lambda p: [f for f in re.split(r'(?<=[.;:!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡])', p) if f]
+
+fichas, patol = {}, {}
+for sp in SP:
+    fichas[sp] = {}
+    for f in sorted(glob.glob(f'{R}/content/species/{sp}/structures/*/es.mdx')):
+        d = os.path.dirname(f); t, r, k, sec = campos(open(f).read()); meta = json.load(open(d + '/meta.json'))
+        fichas[sp][os.path.basename(d)] = dict(t=t, r=r, k=[limpo(x) for x in k], nav=meta['nav'], fid=meta.get('fidelity'), rev=meta['review']['status'], d=meta.get('pathologies', []),
+            geral=paras(sec.get('Descripción general', '')), o=paras(sec.get('Origen', '')), i=paras(sec.get('Inserción', '')), a=paras(sec.get('Acción', '')), n=paras(sec.get('Inervación', '')), c=paras(sec.get('Relevancia clínica', '')))
+for f in sorted(glob.glob(f'{R}/content/pathologies/*/es.mdx')):
+    t, r, k, _ = campos(open(f).read()); patol[f.split('/')[-2]] = dict(t=t, r=r)
+
+fila, vistos = [], set()
+def pede(p):
+    for f in frases(limpo(p)):
+        if f not in cache and f not in vistos: vistos.add(f); fila.append(f)
+# do mais útil para o menos: resumo, fatos, texto geral, clínica
+for campo in (('r',), ('a', 'o', 'i', 'n'), ('geral',), ('k',), ('c',)):
+    for sp in fichas:
+        for x in fichas[sp].values():
+            for c in campo:
+                v = x[c]
+                for p in ([v] if isinstance(v, str) else v): pede(p)
+    if campo == ('r',):
+        for x in patol.values(): pede(x['t'] + '.'); pede(x['r'])
+print(len(fila), 'frases para traduzir,', len(cache), 'prontas', flush=True)
+
+def gravar():
+    json.dump(cache, open(CACHE, 'w'), ensure_ascii=False, indent=0)
+if fila:
+    import torch
+    from transformers import MarianMTModel, MarianTokenizer
+    N = 'Helsinki-NLP/opus-mt-tc-big-itc-itc'
+    tok = MarianTokenizer.from_pretrained(N); mod = MarianMTModel.from_pretrained(N).eval(); ini = time.time(); B = 24
+    for g in range(0, len(fila), B * 20):  # ordena por tamanho em grupos, mantendo a prioridade
+        grupo = sorted(fila[g:g + B * 20], key=len)
+        for j in range(0, len(grupo), B):
+            l = grupo[j:j + B]
+            with torch.inference_mode():
+                e = tok(['>>pob<< ' + s for s in l], return_tensors='pt', padding=True, truncation=True, max_length=300)
+                o = tok.batch_decode(mod.generate(**e, num_beams=3, max_length=320), skip_special_tokens=True)
+            cache.update(zip(l, o))
+        gravar(); print(min(len(fila), g + B * 20), '/', len(fila), f'{time.time() - ini:.0f}s', flush=True)
+        if time.time() - ini > LIMITE: print('tempo esgotado; rode de novo para continuar'); break
+
+def corrige(s):
+    for a, b in GLOSS['trocas']: s = re.sub(a, b, s)
+    return s[:1].upper() + s[1:]
+def tr(p):
+    fs = frases(limpo(p))
+    return corrige(' '.join(cache[f] for f in fs)) if fs and all(f in cache for f in fs) else ''
+trl = lambda v: ' '.join(x for x in (tr(p) for p in v) if x)
+faltam = 0
+for sp, pt in SP.items():
+    out = {}
+    for slug, x in fichas[sp].items():
+        titulo = GLOSS['titulos'].get(slug)
+        if not titulo: faltam += 1; titulo = x['nav']
+        y = dict(t=GLOSS['por_animal'].get(f'{pt}/{slug}', titulo), r=tr(x['r']), g=trl(x['geral']), k=[q for q in (tr(p) for p in x['k']) if q], o=trl(x['o']), i=trl(x['i']), a=trl(x['a']), n=trl(x['n']), c=trl(x['c']), rev=x['rev'], d=x['d'])
+        out[slug] = {k: v for k, v in y.items() if v}
+    usadas = {d for x in fichas[sp].values() for d in x['d']}
+    doencas = {d: dict(t=tr(patol[d]['t'] + '.').rstrip('.'), r=tr(patol[d]['r'])) for d in sorted(usadas) if d in patol}
+    json.dump(dict(fichas=out, doencas=doencas), open(f'{RAIZ}/public/models/{pt}/fichas.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    print(pt, len(out), 'fichas', len(doencas), 'doenças')
+print('títulos sem tradução:', faltam)

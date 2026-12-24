@@ -1,6 +1,6 @@
 import { MOVIMENTOS, TECIDOS_PT, type Movimento } from '../data/movimentos';
 import { esc, icon, norm } from '../ui';
-import { AtlasScene, loadAtlas, type Atlas, type Pose } from '../atlas/scene';
+import { AtlasScene, loadAtlas, type Atlas, type PoseParcial } from '../atlas/scene';
 import { fichaFor } from '../data/fichas';
 import { explicar } from '../data/funcao';
 
@@ -78,7 +78,7 @@ export function mountMovimento(root: HTMLElement, id: string) {
   });
 
   // ---------- modo 3D: o mesmo controle dobra o boneco ----------
-  const POSE: Record<string, (d: Data, f: number) => Partial<Pose>> = {
+  const POSE: Record<string, (d: Data, f: number) => PoseParcial> = {
     flexao: (d, f) => ({ cotovelo: 180 - d.ang[f] }),
     rosca: (d, f) => ({ cotovelo: d.theta[f] }),
     panturrilha: (d, f) => ({ tornozelo: (Math.max(0, d.heel[f]) / (d.maxHeel || 70)) * 40 }),
@@ -99,6 +99,7 @@ export function mountMovimento(root: HTMLElement, id: string) {
         setTimeout(() => scene3d?.frameParts(esq.length ? esq : alvo3d), 200);
         lastFrame = -1;
       },
+      onError: (m) => { stage3d.innerHTML = `<div class="loading"><p class="muted">${esc(m)}</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button></div>`; },
       onSelect: (id) => {
         const p = id ? a.parts.find((x) => x.id === id) : null;
         scene3d!.setSelected(p ? [p.id] : alvo3d);

@@ -1,6 +1,6 @@
 export type SystemId =
   | 'skeletal' | 'muscular' | 'arterial' | 'venous' | 'nervous' | 'digestive' | 'respiratory' | 'urinary'
-  | 'reproductive' | 'lymphatic' | 'endocrine' | 'integumentary' | 'connective' | 'sensory' | 'cardiac';
+  | 'reproductive' | 'lymphatic' | 'endocrine' | 'integumentary' | 'connective' | 'sensory' | 'cardiac' | 'anexos';
 
 export interface SystemInfo { id: SystemId; nome: string; cor: string; grupo: 'Locomotor' | 'Circulação' | 'Órgãos' | 'Controle'; descricao: string }
 
@@ -20,11 +20,12 @@ export const SYSTEMS: SystemInfo[] = [
   { id: 'urinary', nome: 'Urinário', cor: '#bd8069', grupo: 'Órgãos', descricao: 'Os rins filtram o sangue e regulam água, sais e acidez. A urina desce pelos ureteres até a bexiga e sai pela uretra.' },
   { id: 'reproductive', nome: 'Genital', cor: '#c6a79f', grupo: 'Órgãos', descricao: 'As estruturas genitais masculinas deste modelo produzem, amadurecem e conduzem os espermatozoides e produzem hormônios sexuais.' },
   { id: 'integumentary', nome: 'Pele', cor: '#c3a283', grupo: 'Órgãos', descricao: 'A superfície do corpo serve de referência externa. A pele protege, participa da sensibilidade e regula a temperatura.' },
+  { id: 'anexos', nome: 'Cascos, garras e chifres', cor: '#8d7a63', grupo: 'Órgãos', descricao: 'Estruturas derivadas da pele: unhas, garras, cascos e chifres.' },
 ];
 
 export const SYSTEM_BY_ID = Object.fromEntries(SYSTEMS.map((s) => [s.id, s])) as Record<SystemId, SystemInfo>;
 
-export const DEFAULT_VISIBLE: SystemId[] = ['skeletal', 'muscular', 'cardiac', 'nervous', 'respiratory', 'digestive', 'urinary', 'sensory', 'endocrine', 'lymphatic', 'reproductive', 'connective'];
+export const DEFAULT_VISIBLE: SystemId[] = ['skeletal', 'muscular', 'cardiac', 'nervous', 'respiratory', 'digestive', 'urinary', 'sensory', 'endocrine', 'lymphatic', 'reproductive', 'connective', 'anexos'];
 
 export const PRESETS: { id: string; nome: string; sistemas: SystemId[] }[] = [
   { id: 'tudo', nome: 'Corpo inteiro', sistemas: DEFAULT_VISIBLE },

@@ -1,9 +1,10 @@
-import { AtlasScene, loadAtlas, type Atlas, type View } from '../atlas/scene';
+import { AtlasScene, loadAtlas, type Atlas, type Especie, type View } from '../atlas/scene';
 import type { SystemId } from '../data/systems';
+import { carregarFichas } from '../data/especies';
 import { esc, icon } from '../ui';
 
-interface Pergunta { nome: string; re: RegExp; vista?: View }
-interface Modo { id: string; nome: string; desc: string; sistemas: SystemId[]; perguntas: Pergunta[] }
+interface Pergunta { nome: string; re: RegExp; slug?: string; vista?: View }
+interface Modo { id: string; especie?: Especie; nome: string; desc: string; sistemas: SystemId[]; perguntas: Pergunta[] }
 
 const MODOS: Modo[] = [
   {
@@ -41,10 +42,23 @@ const MODOS: Modo[] = [
       { nome: 'o coração', re: /(wall|cavity) of (left|right) (ventricle|atrium)/ }, { nome: 'o intestino delgado', re: /jejunum|ileum/ },
     ],
   },
+  ...([['cachorro', 'Cachorro'], ['gato', 'Gato'], ['cavalo', 'Cavalo'], ['vaca', 'Vaca']] as const).map(([especie, nome]): Modo => ({
+    id: especie, especie, nome, desc: especie === 'vaca' ? 'Ossos e estômagos' : 'Ossos do animal', sistemas: especie === 'vaca' ? ['skeletal', 'digestive'] : ['skeletal'],
+    perguntas: ([
+      ['a escápula', 'scapula'], ['o úmero', 'humerus'], ['o rádio', 'radius'], ['a ulna', 'ulna'], ['o carpo', 'carpus'], ['o metacarpo', 'metacarpus'], ['o fêmur', 'femur'], ['a patela', 'patella'], ['a tíbia', 'tibia'],
+      ['o tarso', 'tarsus'], ['o metatarso', 'metatarsus'], ['o osso do quadril', 'os-coxae'], ['a mandíbula', 'mandible'], ['o crânio', 'skull'], ['o atlas (C1)', 'atlas'], ['o sacro', 'sacrum'], ['o esterno', 'sternum'],
+      ...(especie === 'vaca' ? [['o rúmen', 'rumen'], ['o retículo', 'reticulum'], ['o omaso', 'omasum'], ['o abomaso', 'abomasum']] : []),
+    ] as [string, string][]).map(([n, slug]) => ({ nome: n, slug, re: /$^/, vista: 'lado' as View })),
+  })),
 ];
 const RODADAS = 10;
 
-export function mountQuiz(root: HTMLElement) {
+// Perguntas erradas voltam primeiro na próxima partida (prática de recuperação).
+const CHAVE = 'corpus-erros';
+const lerErros = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(CHAVE) ?? '{}'); } catch { return {}; } };
+const anotar = (k: string, errou: boolean) => { const e = lerErros(); if (errou) e[k] = Math.min(3, (e[k] ?? 0) + 1); else if (e[k] && --e[k] <= 0) delete e[k]; try { localStorage.setItem(CHAVE, JSON.stringify(e)); } catch { /* sem armazenamento */ } };
+
+export function mountQuiz(root: HTMLElement, inicial = '') {
   root.innerHTML = `
   <section class="atlas quiz">
     <div class="grid-bg"></div>
@@ -62,27 +76,29 @@ export function mountQuiz(root: HTMLElement) {
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
   const hud = $('.quiz-hud'), start = $('.quiz-start'), box = $('.quiz-start .box');
   let scene: AtlasScene | null = null, atlas: Atlas | null = null, ready = false, disposed = false;
-  let modo = MODOS[0], fila: Pergunta[] = [], idx = 0, acertos = 0, tentativas = 0, travado = false, timer = 0;
+  let modo = MODOS.find((m) => m.id === inicial) ?? MODOS[0], fila: Pergunta[] = [], idx = 0, acertos = 0, tentativas = 0, travado = false, timer = 0;
 
+  const pendentes = () => { const e = lerErros(); return modo.perguntas.filter((p) => e[`${modo.id}:${p.nome}`]).length; };
   const telaInicial = () => {
     start.hidden = false; hud.hidden = true;
     box.innerHTML = `<span class="mono eyebrow">Quiz no corpo</span><h1>Onde fica?</h1>
-      <p>${RODADAS} perguntas. Gire o modelo e toque na estrutura pedida. Você tem duas chances em cada uma.</p>
+      <p>${RODADAS} perguntas. Gire o modelo e toque na estrutura pedida. Você tem duas chances em cada uma.${pendentes() ? ` <b>${pendentes()} para revisar</b> aparece${pendentes() === 1 ? '' : 'm'} primeiro.` : ''}</p>
       <div class="modes">${MODOS.map((m) => `<button class="mode ${m.id === modo.id ? 'on' : ''}" data-m="${m.id}"><b>${m.nome}</b><small>${m.desc}</small></button>`).join('')}</div>
       <button class="btn primary" data-go ${ready ? '' : 'disabled'}>${icon('target')} ${ready ? 'Começar' : 'Carregando o modelo…'}</button>`;
   };
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const m = t.closest<HTMLElement>('[data-m]');
-    if (m) { modo = MODOS.find((x) => x.id === m.dataset.m)!; box.querySelectorAll('.mode').forEach((b) => b.classList.toggle('on', b === m)); scene?.setVisible(modo.sistemas); }
+    if (m) { modo = MODOS.find((x) => x.id === m.dataset.m)!; if ((modo.especie ?? 'humano') !== atlas?.especie) carregar(); else scene?.setVisible(modo.sistemas); telaInicial(); }
     if (t.closest('[data-go]') && ready) comecar();
     if (t.closest('[data-again]')) telaInicial();
   });
 
-  const ids = (p: Pergunta) => atlas!.parts.filter((x) => p.re.test(x.name.toLowerCase())).map((x) => x.id);
+  const ids = (p: Pergunta) => atlas!.parts.filter((x) => (p.slug ? x.slug === p.slug : p.re.test(x.name.toLowerCase()))).map((x) => x.id);
 
   const comecar = () => {
-    fila = [...modo.perguntas].filter((p) => ids(p).length).sort(() => Math.random() - 0.5).slice(0, RODADAS);
+    const erros = lerErros();
+    fila = [...modo.perguntas].filter((p) => ids(p).length).map((p) => ({ p, o: Math.random() - (erros[`${modo.id}:${p.nome}`] ?? 0) })).sort((a, b) => a.o - b.o).slice(0, RODADAS).map((x) => x.p);
     idx = 0; acertos = 0; start.hidden = true; hud.hidden = false;
     scene!.setVisible(modo.sistemas);
     pergunta();
@@ -105,6 +121,7 @@ export function mountQuiz(root: HTMLElement) {
     const p = fila[idx], certos = ids(p), parte = atlas!.parts.find((x) => x.id === id)!;
     const fb = $('[data-fb]');
     const marks = new Map<string, 'certo' | 'errado' | 'alvo'>();
+    if (certos.includes(id) || tentativas) anotar(`${modo.id}:${p.nome}`, !(certos.includes(id) && tentativas === 0));
     if (certos.includes(id)) {
       certos.forEach((c) => marks.set(c, 'certo'));
       acertos += tentativas === 0 ? 1 : 0.5;
@@ -134,22 +151,31 @@ export function mountQuiz(root: HTMLElement) {
     const frase = pct >= 90 ? 'Excelente. Você conhece bem esse sistema.' : pct >= 60 ? 'Bom resultado. Revise as que errou no atlas.' : 'Vale explorar o atlas e tentar de novo.';
     box.innerHTML = `<span class="mono eyebrow">${modo.nome} · resultado</span><div class="score-big">${pct}%</div>
       <p>${acertos.toLocaleString('pt-BR')} de ${fila.length} pontos. ${frase}</p>
-      <div class="hero-cta" style="justify-content:center;margin-top:18px"><button class="btn primary" data-again>${icon('reset')} Jogar de novo</button><a class="btn" href="#/atlas">${icon('body')} Revisar no atlas</a></div>`;
+      <div class="hero-cta" style="justify-content:center;margin-top:18px"><button class="btn primary" data-again>${icon('reset')} Jogar de novo</button><a class="btn" href="${modo.especie ? `#/animais/${modo.especie}` : '#/atlas'}">${icon('body')} Revisar no atlas</a></div>`;
   };
 
-  telaInicial();
-  loadAtlas().then((a) => {
-    if (disposed) return;
-    atlas = a;
-    scene = new AtlasScene($('.stage'), a, {
-      onProgress: (n) => { $('[data-pct]').textContent = `${n}%`; $<HTMLElement>('.loading .bar i').style.width = `${n}%`; },
-      onReady: () => { $('.loading')?.remove(); ready = true; if (!start.hidden && !fila.length) telaInicial(); },
-      onError: (m) => { $('.loading').innerHTML = `<div class="serif">Algo deu errado</div><p class="muted">${esc(m)}</p>`; },
-      onSelect: (id) => { scene?.setSelected([]); responder(id); },
-    });
-    scene.setVisible(modo.sistemas);
-    scene.setFocus(false);
-  }).catch((e) => { $('.loading').innerHTML = `<div class="serif">Algo deu errado</div><p class="muted">${esc(String(e.message ?? e))}</p>`; });
+  let pedido = 0;
+  const erro = (m: string) => { const l = $('.loading'); l.hidden = false; l.innerHTML = `<div class="serif">Algo deu errado</div><p class="muted">${esc(m)}</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button>`; };
+  const carregar = () => {
+    const n = ++pedido, especie = modo.especie ?? 'humano';
+    scene?.dispose(); scene = null; atlas = null; ready = false; fila = [];
+    $('.loading').hidden = false;
+    loadAtlas(especie).then(async (a) => {
+      if (especie !== 'humano') await carregarFichas(a);
+      if (disposed || n !== pedido) return;
+      atlas = a;
+      scene = new AtlasScene($('.stage'), a, {
+        onProgress: (k) => { $('[data-pct]').textContent = `${k}%`; $('.loading .bar i').style.width = `${k}%`; },
+        onReady: () => { $('.loading').hidden = true; ready = true; if (!start.hidden) telaInicial(); },
+        onError: erro,
+        onSelect: responder,
+      });
+      scene.setVisible(modo.sistemas);
+      scene.setFocus(false);
+      scene.setMargens({ t: innerWidth < 760 ? 16 : 200, b: 20 });
+    }).catch((e) => { if (!disposed) erro(String((e as Error).message ?? e)); });
+  };
+  telaInicial(); carregar();
 
   return () => { disposed = true; clearTimeout(timer); scene?.dispose(); };
 }

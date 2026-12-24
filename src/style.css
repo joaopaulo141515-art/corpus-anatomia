@@ -399,3 +399,37 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .viewer .info3d b { font-family: var(--serif); font-weight: 400; font-size: 20px; display: block; line-height: 1.1; }
 .viewer .info3d p { margin: 6px 0 6px; font-size: 14px; line-height: 1.45; color: #d6d0c7; }
 .viewer .info3d a { color: var(--teal); font-size: 13px; text-decoration: none; }
+
+/* ---------------- animais, qualidade e lados ---------------- */
+.especies, .quali { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.especies a { text-decoration: none; }
+.quali { margin: 8px 0; }
+.quali-nota { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 0; }
+.loading .btn { pointer-events: auto; margin-top: 14px; }
+.aviso { position: absolute; z-index: 8; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 999px; padding: 9px 16px; font-size: 13px; max-width: calc(100% - 24px); text-align: center; }
+.lados { display: flex; gap: 2px; background: rgba(255, 255, 255, 0.05); border-radius: 999px; padding: 3px; margin-bottom: 6px; }
+.lados button { flex: 1; border: 0; background: none; border-radius: 999px; padding: 7px 6px; font-size: 12.5px; color: var(--muted); }
+.lados button.on { background: var(--text); color: #111; font-weight: 600; }
+.pose { max-height: calc(100% - var(--top) - 100px); overflow: auto; }
+.pose-motor { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--gold); margin: 8px 0 0; line-height: 1.4; }
+.pose-motor i { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); flex: none; }
+.pontos { margin: 10px 0; padding-left: 18px; line-height: 1.5; font-size: 14.5px; }
+.pontos li { margin: 5px 0; }
+.insp-body details { border-top: 1px solid var(--line); padding: 10px 0; }
+.insp-body summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.animais h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(40px, 7vw, 76px); line-height: 1; margin: 14px 0 18px; }
+.animais h1 em { color: var(--coral); }
+.animais .lead { font-size: 18px; line-height: 1.55; color: #cfc9c0; max-width: 620px; margin: 0 0 28px; }
+.bichos { grid-template-columns: repeat(2, 1fr); margin-bottom: 26px; }
+.bichos .card { min-height: 340px; }
+@media (max-width: 760px) {
+  .bichos { grid-template-columns: 1fr; }
+  .pose { max-height: 40%; }
+  .lados button { padding: 5px 6px; }
+  .pose-lista { display: grid; gap: 0; }
+}
+.toolbar .icon-btn { flex: none; }
+@media (max-width: 760px) { .inspector.open ~ .toolbar { display: none; } }
+.home:not(.animais) .cards { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1100px) { .home:not(.animais) .cards { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .home:not(.animais) .cards { grid-template-columns: 1fr; } }

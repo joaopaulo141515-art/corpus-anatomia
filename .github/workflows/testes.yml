@@ -1,0 +1,28 @@
+# Roda sozinho a cada envio: monta o app, abre no Chrome em tamanho de celular e de computador e guarda as fotos.
+name: Testar o app
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  telas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm i --no-save playwright && npx playwright install --with-deps --only-shell chromium
+      - run: |
+          npx vite preview --host 127.0.0.1 --port 4173 &
+          sleep 3
+          node scripts/testes/telas.cjs fotos
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: fotos-das-telas, path: fotos, retention-days: 14 }

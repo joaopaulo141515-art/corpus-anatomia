@@ -1,61 +1,58 @@
-// Visualizador 3D do atlas. Carregamento das malhas adaptado de ashemag/human-atlas (MIT).
+// Visualizador 3D: um só motor para o corpo humano e os animais.
+// Ideia original do carregamento por estruturas: ashemag/human-atlas (MIT).
 import * as T from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { SYSTEMS, type SystemId } from '../data/systems';
+import { limitarAoLeve, marcarAbrindo, qualidade, type Qualidade } from './qualidade';
+import { Articulacoes, classificar, POSE_GLSL, type Pose, type PoseParcial } from './pose';
+export type { Pose, PoseParcial } from './pose';
 
+export type Especie = 'humano' | 'cachorro' | 'gato' | 'cavalo' | 'vaca';
 export interface Part {
-  id: string; name: string; pt: string; conceptId: string; system: SystemId; chunk: number;
-  positions: number; normals: number; indices: number; vertexCount: number; indexCount: number; bounds: [number[], number[]];
+  id: string; name: string; pt: string; system: SystemId; bounds: [number[], number[]];
+  /** só nos animais: chave da ficha, subparte, lado, fidelidade da malha e licença não comercial */
+  slug?: string; sub?: string; lado?: 'E' | 'D' | ''; fid?: 'scan' | 'modeled' | 'illustrative'; nc?: 1;
 }
-export interface Atlas { version: string; parts: Part[]; chunks: { url: string; bytes: number }[]; triangles: number }
+interface Arquivo { url: string; v: number; i: number; p: [number, number, number]; kb: number }
+export interface Atlas {
+  versao: string; especie: Especie; real?: { altura: number; comprimento: number }; parts: Part[];
+  quant: { min: [number, number, number]; passo: number }; triangulos: Record<Qualidade, number>;
+  arquivos: Record<Qualidade, Partial<Record<SystemId, Arquivo>>>;
+}
 export type View = 'frente' | 'costas' | 'lado' | 'tres-quartos';
-export interface Pose { cotovelo: number; joelho: number; tornozelo: number }
 
-// Pivôs das articulações no modelo (metros; y para cima, x positivo = lado esquerdo do corpo).
-const ELBOW = { x: 0.215, y: 1.115, z: -0.015, band: 0.035 };
-const KNEE = { x: 0.085, y: 0.45, z: -0.012, band: 0.045 };
-const ANKLE = { x: 0.075, y: 0.075, z: -0.03, band: 0.025 };
-const D2R = Math.PI / 180;
-
-/** Classifica cada estrutura para dobrar: 1 = braço, 2 = perna, 3 = pele (decide por vértice). */
-function limbOf(p: Part): number {
-  const [[x0, y0], [x1]] = p.bounds;
-  if (p.system === 'integumentary') return 3;
-  const ax0 = Math.min(Math.abs(x0), Math.abs(x1)), ax1 = Math.max(Math.abs(x0), Math.abs(x1));
-  const oneSide = x0 * x1 > 0;
-  if (oneSide && y0 > 0.55 && y0 < 1.15 && ax0 > 0.1 && ax1 > 0.17) return 1;
-  if (y0 < KNEE.y + KNEE.band && p.bounds[1][1] > 0) return 2;
-  return 0;
-}
-/** Ossos não entortam: giram inteiros com o segmento onde está o seu centro. */
-function rigidOf(p: Part, limb: number): [number, number] {
-  if (p.system !== 'skeletal' || limb === 0 || limb === 3) return [-1, -1];
-  const cy = (p.bounds[0][1] + p.bounds[1][1]) / 2;
-  if (limb === 1) return [cy < ELBOW.y ? 1 : 0, -1];
-  if (/patella/i.test(p.name)) return [0.55, 0];
-  return [cy < KNEE.y ? 1 : 0, cy < ANKLE.y ? 1 : 0];
-}
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-let atlasPromise: Promise<Atlas> | null = null;
-export function loadAtlas(): Promise<Atlas> {
-  atlasPromise ??= fetch(`${import.meta.env.BASE_URL}models/atlas.json`).then((r) => {
-    if (!r.ok) throw new Error('Não foi possível carregar o atlas.');
-    return r.json();
-  });
-  return atlasPromise;
+const atlasPromises = new Map<Especie, Promise<Atlas>>();
+export function loadAtlas(especie: Especie = 'humano'): Promise<Atlas> {
+  let p = atlasPromises.get(especie);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}models/${especie}/atlas.json`).then((r) => {
+      if (!r.ok) throw new Error('Não foi possível carregar o atlas.');
+      return r.json();
+    });
+    p.catch(() => atlasPromises.delete(especie));
+    atlasPromises.set(especie, p);
+  }
+  return p;
 }
 
-async function decode(response: Response, expected: number): Promise<ArrayBuffer> {
-  if (!response.ok) throw new Error('Um arquivo do modelo não carregou.');
-  const payload = await response.arrayBuffer();
-  const sig = new Uint8Array(payload, 0, Math.min(2, payload.byteLength));
+async function baixar(a: Arquivo, signal: AbortSignal) {
+  const r = await fetch(`${import.meta.env.BASE_URL}${a.url}?v=${a.p.join('-')}`, { signal });
+  if (!r.ok) throw new Error('Um arquivo do modelo não carregou. Confira a internet e tente de novo.');
+  const bruto = await r.arrayBuffer(), sig = new Uint8Array(bruto, 0, Math.min(2, bruto.byteLength));
+  // alguns servidores já entregam descompactado
   const gz = sig[0] === 0x1f && sig[1] === 0x8b;
-  const buf = gz ? await new Response(new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : payload;
-  if (buf.byteLength !== expected) throw new Error('Um arquivo do modelo veio incompleto. Recarregue a página.');
-  return buf;
+  const buf = new Uint8Array(gz ? await new Response(new Blob([bruto]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bruto);
+  const [pv, pn, pi] = a.p;
+  if (buf.length !== pv + pn + pi) throw new Error('Um arquivo do modelo veio incompleto. Recarregue a página.');
+  await MeshoptDecoder.ready;
+  const pos = new Uint8Array(a.v * 8), nor = new Uint8Array(a.v * 4), idx = new Uint8Array(a.i * 4);
+  MeshoptDecoder.decodeVertexBuffer(pos, a.v, 8, buf.subarray(0, pv));
+  MeshoptDecoder.decodeVertexBuffer(nor, a.v, 4, buf.subarray(pv, pv + pn));
+  MeshoptDecoder.decodeIndexBuffer(idx, a.i, 4, buf.subarray(pv + pn));
+  const i32 = new Uint32Array(idx.buffer);
+  return { pos: new Uint16Array(pos.buffer), nor: new Int8Array(nor.buffer), idx: a.v < 65536 ? Uint16Array.from(i32) : i32 };
 }
 
 interface Options {
@@ -63,12 +60,25 @@ interface Options {
   onHover?: (id: string | null, x: number, y: number) => void;
   onProgress?: (pct: number) => void;
   onReady?: () => void;
+  /** true enquanto baixa um sistema extra, depois de pronto */
+  onBusy?: (on: boolean) => void;
   onError?: (msg: string) => void;
 }
+
+/** lado, em pontos da tela, da área testada em cada toque: dá uma folga para acertar estruturas finas */
+const PICK = 9;
+const VERT_COMUM = `attribute float partIndex; uniform sampler2D partState; uniform sampler2D selState; uniform sampler2D limbState; uniform vec3 uQmin; uniform float uQ;${POSE_GLSL}`;
+const VERT_POSICAO = `
+  vec3 pPose = position * uQ + uQmin; vec3 nPose = normal;
+  ivec2 suv = ivec2(int(partIndex + .5), 0); vec4 st = texelFetch(partState, suv, 0);
+  dobrar(pPose, nPose, texelFetch(limbState, suv, 0));`;
+interface Margens { t: number; r: number; b: number; l: number }
+type Classe = [number, number, number, number];
 
 export class AtlasScene {
   readonly el: HTMLElement;
   readonly atlas: Atlas;
+  readonly qualidade: Qualidade = qualidade();
   private renderer!: T.WebGLRenderer;
   private scene = new T.Scene();
   private camera = new T.PerspectiveCamera(32, 1, 0.005, 100);
@@ -77,9 +87,12 @@ export class AtlasScene {
   private sel: Uint8Array;
   private stateTex: T.DataTexture;
   private selTex: T.DataTexture;
+  private limbTex: T.DataTexture;
   private width: number;
-  private pickers: (T.Mesh | undefined)[] = [];
   private bounds: T.Box3[];
+  private corpo = new T.Box3();
+  private classes: Classe[];
+  private art = new Articulacoes();
   private visible = new Set<SystemId>();
   private selected = new Set<string>();
   private marks = new Map<string, 'certo' | 'errado' | 'alvo'>();
@@ -91,18 +104,19 @@ export class AtlasScene {
   private frame = 0;
   private ready = false;
   private abort = new AbortController();
-  private uniforms = { focus: { value: 0 }, hasSel: { value: 0 }, time: { value: 0 }, pose: { value: new T.Vector3() } };
-  private pose: Pose = { cotovelo: 0, joelho: 0, tornozelo: 0 };
-  private rest: (Float32Array | undefined)[] = [];
-  private restBounds: T.Box3[] = [];
-  private limbs: Int8Array = new Int8Array(0);
-  private rigid: [number, number][] = [];
-  private pickTimer = 0;
+  private uniforms: Record<string, T.IUniform>;
+  private malhas = new Map<SystemId, T.Mesh>();
+  private pedidos = new Map<SystemId, Promise<void>>();
+  private pickMat: T.ShaderMaterial;
+  private pickAlvo: T.WebGLRenderTarget;
   private camAnim: { from: T.Vector3; to: T.Vector3; tFrom: T.Vector3; tTo: T.Vector3; t: number } | null = null;
   private opts: Options;
   private index = new Map<string, number>();
   private observer: ResizeObserver;
   private clock = new T.Clock();
+  private prMax = 1;
+  private pr = 1;
+  private lentos = 0;
 
   constructor(el: HTMLElement, atlas: Atlas, opts: Options = {}) {
     this.el = el; this.atlas = atlas; this.opts = opts;
@@ -112,25 +126,49 @@ export class AtlasScene {
     this.sel = new Uint8Array(this.width * 4);
     this.stateTex = new T.DataTexture(this.data, this.width, 1, T.RGBAFormat, T.FloatType);
     this.selTex = new T.DataTexture(this.sel, this.width, 1);
+    this.classes = atlas.parts.map((p): Classe => (atlas.especie === 'humano' ? classificar(p) : [0, 0, 0, 0]));
+    const limb = new Float32Array(this.width * 4);
+    this.classes.forEach((c, i) => limb.set(c, i * 4));
+    this.limbTex = new T.DataTexture(limb, this.width, 1, T.RGBAFormat, T.FloatType); this.limbTex.needsUpdate = true;
     this.bounds = atlas.parts.map((p) => new T.Box3(new T.Vector3().fromArray(p.bounds[0]), new T.Vector3().fromArray(p.bounds[1])));
-    this.restBounds = this.bounds.map((b) => b.clone());
-    this.limbs = Int8Array.from(atlas.parts.map(limbOf));
-    this.rigid = atlas.parts.map((p, i) => rigidOf(p, this.limbs[i]));
+    if (atlas.especie === 'humano') this.corpo.set(new T.Vector3(-0.3, 0, -0.15), new T.Vector3(0.3, 1.75, 0.15));
+    else this.bounds.forEach((b) => this.corpo.union(b));
+    this.uniforms = {
+      partState: { value: this.stateTex }, selState: { value: this.selTex }, limbState: { value: this.limbTex },
+      uQmin: { value: new T.Vector3().fromArray(atlas.quant.min) }, uQ: { value: atlas.quant.passo },
+      uFocus: { value: 0 }, uHasSel: { value: 0 }, uTime: { value: 0 }, ...this.art.uniforms,
+    };
+    this.pickMat = new T.ShaderMaterial({
+      side: T.DoubleSide, uniforms: this.uniforms,
+      vertexShader: `${VERT_COMUM} varying vec3 vId;
+        void main() { ${VERT_POSICAO} gl_Position = projectionMatrix * modelViewMatrix * vec4(pPose, 1.); if (st.w < 0.5) gl_Position = vec4(2., 2., 2., 1.); float k = float(int(partIndex + .5) + 1); vId = vec3(mod(k, 256.), floor(k / 256.), 0.) / 255.; }`,
+      fragmentShader: 'varying vec3 vId; void main() { gl_FragColor = vec4(vId, 1.); }',
+    });
+    this.pickAlvo = new T.WebGLRenderTarget(PICK, PICK, { depthBuffer: true });
+    const leve = this.qualidade === 'leve';
+    marcarAbrindo(true);
     try {
-      this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      this.renderer = new T.WebGLRenderer({ antialias: !leve || devicePixelRatio < 2, alpha: true, powerPreference: leve ? 'default' : 'high-performance' });
     } catch {
+      marcarAbrindo(false);
       opts.onError?.('Este navegador não conseguiu abrir o 3D. Tente o Chrome ou ative o WebGL.');
       this.observer = new ResizeObserver(() => {});
       return;
     }
     const r = this.renderer;
-    r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 768 ? 1.5 : 2));
+    this.prMax = Math.min(devicePixelRatio, leve ? 1.25 : innerWidth < 768 ? 1.5 : 2); this.pr = this.prMax;
+    r.setPixelRatio(this.pr);
     r.setClearColor(0x000000, 0);
     r.outputColorSpace = T.SRGBColorSpace;
     r.toneMapping = T.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = leve ? 1.05 : 0.74;
     el.appendChild(r.domElement);
-    r.domElement.setAttribute('aria-label', 'Corpo humano em 3D. Arraste para girar, use dois dedos ou a roda do mouse para ampliar e toque em uma estrutura para ver o nome.');
+    r.domElement.setAttribute('aria-label', `${atlas.especie === 'humano' ? 'Corpo humano' : 'Animal'} em 3D. Arraste para girar, use dois dedos ou a roda do mouse para ampliar e toque em uma estrutura para ver o nome.`);
+    r.domElement.addEventListener('webglcontextlost', (e) => {
+      if (this.disposed) return;
+      e.preventDefault(); limitarAoLeve(); marcarAbrindo(false);
+      opts.onError?.('O aparelho ficou sem memória para o 3D. O modo leve foi ligado.');
+    });
 
     this.controls = new OrbitControls(this.camera, r.domElement);
     const c = this.controls;
@@ -139,76 +177,42 @@ export class AtlasScene {
     c.addEventListener('change', () => (this.dirty = true));
     c.addEventListener('start', () => (this.camAnim = null));
 
-    const pmrem = new T.PMREMGenerator(r);
-    const room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose(); pmrem.dispose();
-    this.scene.add(new T.HemisphereLight(0xfff4ea, 0x1a1c22, 0.9));
+    if (!leve) {
+      const pmrem = new T.PMREMGenerator(r);
+      const room = new RoomEnvironment();
+      this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+      room.dispose(); pmrem.dispose();
+    }
+    this.scene.add(new T.HemisphereLight(0xfff4ea, leve ? 0x3a3c44 : 0x1a1c22, leve ? 2.4 : 0.9));
     const key = new T.DirectionalLight(0xfff2e6, 2.2); key.position.set(-2, 4, 3); this.scene.add(key);
     const rim = new T.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(2.5, 2, -3); this.scene.add(rim);
     const fill = new T.DirectionalLight(0xff8a70, 0.5); fill.position.set(3, 0.5, 2); this.scene.add(fill);
 
     // pedestal discreto
-    const disc = new T.Mesh(new T.CircleGeometry(0.62, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035 }));
-    disc.rotation.x = -Math.PI / 2; disc.position.y = -0.012; this.scene.add(disc);
-    const ring = new T.Mesh(new T.RingGeometry(0.6, 0.603, 160), new T.MeshBasicMaterial({ color: 0xff6a55, transparent: true, opacity: 0.35, side: T.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.01; this.scene.add(ring);
+    const raio = atlas.especie === 'humano' ? 0.6 : 0.95;
+    const disc = new T.Mesh(new T.CircleGeometry(raio + 0.02, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035 }));
+    disc.rotation.x = -Math.PI / 2; disc.position.y = -0.012; this.scene.add(disc); this.chao.push(disc);
+    const ring = new T.Mesh(new T.RingGeometry(raio, raio + 0.003, 160), new T.MeshBasicMaterial({ color: 0xff6a55, transparent: true, opacity: 0.35, side: T.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.01; this.scene.add(ring); this.chao.push(ring);
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(el);
     this.bindPointer();
-    this.load();
+    queueMicrotask(() => this.inicio());
     this.animate();
   }
+  private chao: T.Mesh[] = [];
 
   private material(system: SystemId) {
     const info = SYSTEMS.find((s) => s.id === system)!;
     const skin = system === 'integumentary';
-    const m = new T.MeshStandardMaterial({
-      color: info.cor, metalness: 0.05, roughness: system === 'skeletal' ? 0.62 : 0.48, side: T.DoubleSide,
-      transparent: skin, opacity: skin ? 0.12 : 1, depthWrite: !skin,
-    });
+    const base = { color: info.cor, side: T.DoubleSide, transparent: skin, opacity: skin ? 0.12 : 1, depthWrite: !skin };
+    const m = this.qualidade === 'leve' ? new T.MeshLambertMaterial(base) : new T.MeshStandardMaterial({ ...base, metalness: 0.05, roughness: system === 'skeletal' ? 0.62 : 0.48 });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.partState = { value: this.stateTex };
-      sh.uniforms.selState = { value: this.selTex };
-      sh.uniforms.stateWidth = { value: this.width };
-      sh.uniforms.uFocus = this.uniforms.focus;
-      sh.uniforms.uHasSel = this.uniforms.hasSel;
-      sh.uniforms.uTime = this.uniforms.time;
-      sh.uniforms.uPose = this.uniforms.pose;
-      sh.vertexShader = `attribute float partIndex; attribute vec3 limb; uniform sampler2D partState; uniform sampler2D selState; uniform float stateWidth; uniform vec3 uPose; varying float vVis; varying vec4 vSel;
-        mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
-        float wBelow(float y, float py, float b) { return 1.0 - smoothstep(py - b, py + b, y); }
-        // devolve as duas rotações (articulação de cima e de baixo) e seus pivôs
-        void limbPose(vec3 p, out vec3 pvA, out float aA, out vec3 pvB, out float aB) {
-          pvA = vec3(0.); pvB = vec3(0.); aA = 0.; aB = 0.;
-          float kind = limb.x;
-          float sx = p.x < 0. ? -1. : 1.;
-          if (kind > 2.5) { // pele: decide pela posição
-            if (abs(p.x) > 0.175 && p.y > 0.6 && p.y < 1.3) kind = 1.; else if (p.y < 0.5) kind = 2.; else kind = 0.;
-          }
-          if (kind < 0.5) return;
-          if (kind < 1.5) {
-            pvA = vec3(sx * ${ELBOW.x}, ${ELBOW.y}, ${ELBOW.z});
-            float w = limb.y >= 0. ? limb.y : wBelow(p.y, ${ELBOW.y}, ${ELBOW.band});
-            aA = -uPose.x * w;
-          } else {
-            pvA = vec3(sx * ${KNEE.x}, ${KNEE.y}, ${KNEE.z});
-            pvB = vec3(sx * ${ANKLE.x}, ${ANKLE.y}, ${ANKLE.z});
-            float wk = limb.y >= 0. ? limb.y : wBelow(p.y, ${KNEE.y}, ${KNEE.band});
-            float wa = limb.z >= 0. ? limb.z : wBelow(p.y, ${ANKLE.y}, ${ANKLE.band}) * step(abs(p.x), 0.2);
-            aA = uPose.y * wk; aB = uPose.z * wa;
-          }
-        }
-` + sh.vertexShader;
-      sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        vec3 lpA, lpB; float laA, laB; limbPose(position, lpA, laA, lpB, laB);
-        mat3 lrA = rotX(laA), lrB = rotX(laB);
-        objectNormal = lrA * (lrB * objectNormal);`);
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed = lrB * (transformed - lpB) + lpB;
-        transformed = lrA * (transformed - lpA) + lpA;
-        vec2 suv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 st = texture2D(partState, suv); transformed += st.xyz; vVis = st.w; vSel = texture2D(selState, suv);`);
+      Object.assign(sh.uniforms, this.uniforms);
+      sh.vertexShader = `${VERT_COMUM} varying float vVis; varying vec4 vSel;\n` + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', `${VERT_POSICAO} vec3 objectNormal = nPose;`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = pPose; vVis = st.w; vSel = texelFetch(selState, ivec2(int(partIndex + .5), 0), 0);');
       sh.fragmentShader = 'varying float vVis; varying vec4 vSel; uniform float uFocus; uniform float uHasSel; uniform float uTime;\n' + sh.fragmentShader;
       sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vVis < 0.5) discard;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -220,54 +224,59 @@ export class AtlasScene {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.78, 0.30), vSel.a * (0.55 + 0.35 * pulse));
         float marked = max(max(vSel.r, vSel.g), max(vSel.b, vSel.a));
         float dim = uFocus * uHasSel * (1.0 - marked);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * 0.32, dim * 0.85);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * 0.4, dim * 0.72);`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(0.02, 0.12, 0.11) * vSel.r * (0.5 + 0.5 * pulse);`);
     };
     return m;
   }
 
-  private async load() {
-    const mats = new Map(SYSTEMS.map((s) => [s.id, this.material(s.id)]));
-    const { atlas } = this;
-    let done = 0;
-    const loadChunk = async (ci: number) => {
-      const ch = atlas.chunks[ci];
-      const buf = await decode(await fetch(`${import.meta.env.BASE_URL}${ch.url}`, { signal: this.abort.signal }), ch.bytes);
+  /** baixa os sistemas pedidos que ainda não estão na memória */
+  private pedir(sis: SystemId): Promise<void> {
+    let p = this.pedidos.get(sis);
+    if (p) return p;
+    const arq = this.atlas.arquivos[this.qualidade][sis];
+    p = !arq ? Promise.resolve() : baixar(arq, this.abort.signal).then(({ pos, nor, idx }) => {
       if (this.disposed) return;
-      const groups = new Map<SystemId, T.BufferGeometry[]>();
-      atlas.parts.forEach((p, i) => {
-        if (p.chunk !== ci) return;
-        const g = new T.BufferGeometry();
-        g.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, p.positions, p.vertexCount * 3), 3));
-        g.setAttribute('normal', new T.BufferAttribute(new Int16Array(buf, p.normals, p.vertexCount * 3), 3, true));
-        g.setIndex(new T.BufferAttribute(new Uint32Array(buf, p.indices, p.indexCount), 1));
-        g.boundingBox = this.bounds[i].clone(); g.computeBoundingSphere();
-        const pick = new T.Mesh(g); pick.matrixAutoUpdate = false; this.pickers[i] = pick;
-        g.setAttribute('partIndex', new T.BufferAttribute(new Float32Array(p.vertexCount).fill(i), 1));
-        const lb = this.limbs[i], [r1, r2] = this.rigid[i];
-        const la = new Float32Array(p.vertexCount * 3);
-        for (let v = 0; v < p.vertexCount; v++) { la[v * 3] = lb; la[v * 3 + 1] = r1; la[v * 3 + 2] = r2; }
-        g.setAttribute('limb', new T.BufferAttribute(la, 3));
-        if (lb) { this.rest[i] = new Float32Array(buf, p.positions, p.vertexCount * 3).slice(); pick.geometry = g.clone(); pick.geometry.setAttribute('position', new T.BufferAttribute(this.rest[i]!.slice(), 3)); }
-        const list = groups.get(p.system) ?? []; list.push(g); groups.set(p.system, list);
-      });
-      groups.forEach((gs, sys) => {
-        const merged = mergeGeometries(gs, false);
-        if (!merged) return;
-        const mesh = new T.Mesh(merged, mats.get(sys)); mesh.frustumCulled = false;
-        if (sys === 'integumentary') mesh.renderOrder = 5;
-        this.scene.add(mesh);
-      });
-      done++; this.opts.onProgress?.(Math.round((done / atlas.chunks.length) * 100)); this.dirty = true;
-    };
+      const g = new T.BufferGeometry(), ip = new T.InterleavedBuffer(pos, 4), n = new T.InterleavedBuffer(nor, 4), ind = new T.BufferAttribute(idx, 1);
+      g.setAttribute('position', new T.InterleavedBufferAttribute(ip, 3, 0));
+      g.setAttribute('partIndex', new T.InterleavedBufferAttribute(ip, 1, 3));
+      g.setAttribute('normal', new T.InterleavedBufferAttribute(n, 3, 0, true));
+      g.setIndex(ind);
+      g.boundingSphere = new T.Sphere(this.corpo.getCenter(new T.Vector3()), 3);
+      // depois de ir para a placa de vídeo, a cópia na memória não serve mais
+      const soltar = function (this: { array: unknown }) { this.array = null; };
+      for (const b of [ip, n, ind] as unknown as { onUploadCallback: () => void }[]) b.onUploadCallback = soltar as never;
+      const mesh = new T.Mesh(g, this.material(sis)); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+      if (sis === 'integumentary') mesh.renderOrder = 5;
+      this.scene.add(mesh); this.malhas.set(sis, mesh); this.dirty = true;
+    });
+    p.catch(() => this.pedidos.delete(sis));
+    this.pedidos.set(sis, p);
+    return p;
+  }
+  private necessarios(): SystemId[] {
+    const s = new Set<SystemId>(this.isolate ? [] : this.visible);
+    [...this.selected, ...this.marks.keys()].forEach((id) => { const i = this.index.get(id); if (i !== undefined) s.add(this.atlas.parts[i].system); });
+    return [...s];
+  }
+  private falhou(e: unknown) { if (!this.disposed && (e as Error).name !== 'AbortError') { marcarAbrindo(false); this.opts.onError?.((e as Error).message); } }
+  private async inicio() {
+    if (this.disposed) return;
+    const lista = this.necessarios(); let feito = 0;
     try {
-      let cursor = 0;
-      await Promise.all(Array.from({ length: 4 }, async () => { while (cursor < atlas.chunks.length) await loadChunk(cursor++); }));
-      if (!this.disposed) { this.ready = true; this.sync(); this.opts.onReady?.(); }
-    } catch (e) {
-      if (!this.disposed && (e as Error).name !== 'AbortError') this.opts.onError?.((e as Error).message);
-    }
+      await Promise.all(lista.map((s) => this.pedir(s).then(() => this.opts.onProgress?.(Math.round((++feito / lista.length) * 100)))));
+      if (this.disposed) return;
+      this.ready = true; this.sync(); this.opts.onReady?.();
+      setTimeout(() => marcarAbrindo(false), 2500);
+    } catch (e) { this.falhou(e); }
+  }
+  private completar() {
+    if (!this.ready) return;
+    const faltam = this.necessarios().filter((s) => !this.malhas.has(s) && this.atlas.arquivos[this.qualidade][s]);
+    if (!faltam.length) return;
+    this.opts.onBusy?.(true);
+    Promise.all(faltam.map((s) => this.pedir(s))).catch((e) => this.falhou(e)).finally(() => { if (!this.disposed) this.opts.onBusy?.(false); });
   }
 
   // ---------------- estado ----------------
@@ -276,47 +285,10 @@ export class AtlasScene {
   setMarks(marks: Map<string, 'certo' | 'errado' | 'alvo'>) { this.marks = new Map(marks); this.sync(); }
   setIsolate(on: boolean) { this.isolate = on; this.sync(); if (on) this.frameParts([...this.selected]); }
   setFocus(on: boolean) { this.focusTarget = on ? 1 : 0; this.dirty = true; }
-  getPose(): Pose { return { ...this.pose }; }
-  /** Dobra cotovelos, joelhos e tornozelos (graus de flexão; tornozelo positivo = ponta do pé para baixo). */
-  setPose(p: Partial<Pose>) {
-    this.pose = { ...this.pose, ...p };
-    this.uniforms.pose.value.set(this.pose.cotovelo * D2R, this.pose.joelho * D2R, this.pose.tornozelo * D2R);
-    this.dirty = true;
-    clearTimeout(this.pickTimer);
-    this.pickTimer = window.setTimeout(() => this.updatePickers(), 140);
-  }
-  private updatePickers() {
-    const a = this.uniforms.pose.value;
-    const rot = (y: number, z: number, py: number, pz: number, ang: number): [number, number] => {
-      const c = Math.cos(ang), s = Math.sin(ang), dy = y - py, dz = z - pz;
-      return [c * dy - s * dz + py, s * dy + c * dz + pz];
-    };
-    this.rest.forEach((src, i) => {
-      const mesh = this.pickers[i]; if (!src || !mesh) return;
-      const kind0 = this.limbs[i], [r1, r2] = this.rigid[i];
-      const attr = mesh.geometry.getAttribute('position') as T.BufferAttribute;
-      const dst = attr.array as Float32Array;
-      const box = new T.Box3();
-      for (let v = 0; v < src.length; v += 3) {
-        const x = src[v]; let y = src[v + 1], z = src[v + 2];
-        let kind = kind0;
-        if (kind === 3) kind = Math.abs(x) > 0.175 && y > 0.6 && y < 1.3 ? 1 : y < 0.5 ? 2 : 0;
-        if (kind === 1) {
-          const w = r1 >= 0 ? r1 : 1 - smooth(ELBOW.y - ELBOW.band, ELBOW.y + ELBOW.band, y);
-          [y, z] = rot(y, z, ELBOW.y, ELBOW.z, -a.x * w);
-        } else if (kind === 2) {
-          const wa = r2 >= 0 ? r2 : (1 - smooth(ANKLE.y - ANKLE.band, ANKLE.y + ANKLE.band, y)) * (Math.abs(x) <= 0.2 ? 1 : 0);
-          [y, z] = rot(y, z, ANKLE.y, ANKLE.z, a.z * wa);
-          const wk = r1 >= 0 ? r1 : 1 - smooth(KNEE.y - KNEE.band, KNEE.y + KNEE.band, src[v + 1]);
-          [y, z] = rot(y, z, KNEE.y, KNEE.z, a.y * wk);
-        }
-        dst[v] = x; dst[v + 1] = y; dst[v + 2] = z;
-        box.expandByPoint(new T.Vector3(x, y, z));
-      }
-      attr.needsUpdate = true; mesh.geometry.computeBoundingSphere(); mesh.geometry.boundingBox = box.clone();
-      this.bounds[i] = box;
-    });
-  }
+  getPose(): Pose { return structuredClone(this.art.pose); }
+  /** Dobra as articulações (graus). Um número vale para os dois lados; [esquerdo, direito] separa. */
+  setPose(p: PoseParcial) { this.art.set(p); this.dirty = true; }
+  private caixa(i: number) { return this.art.caixa(this.bounds[i], this.classes[i]); }
 
   isVisible(id: string) { const i = this.index.get(id); return i !== undefined && this.data[i * 4 + 3] > 0.5; }
 
@@ -332,20 +304,14 @@ export class AtlasScene {
       this.sel[i * 4 + 2] = m === 'errado' ? 255 : 0;
       this.sel[i * 4 + 3] = m === 'alvo' ? 255 : 0;
     });
-    this.uniforms.hasSel.value = this.selected.size || this.marks.size ? 1 : 0;
+    this.uniforms.uHasSel.value = this.selected.size || this.marks.size ? 1 : 0;
     this.stateTex.needsUpdate = true; this.selTex.needsUpdate = true; this.dirty = true;
+    this.completar();
   }
 
   // ---------------- câmera ----------------
-  private bodyBox() {
-    const box = new T.Box3();
-    this.atlas.parts.forEach((p, i) => { if (this.data[i * 4 + 3] > 0.5) box.union(this.bounds[i]); });
-    if (box.isEmpty()) box.set(new T.Vector3(-0.3, 0, -0.15), new T.Vector3(0.3, 1.75, 0.15));
-    return box;
-  }
-
   private dirFor(v: View) {
-    return v === 'frente' ? new T.Vector3(0, 0.03, 1) : v === 'costas' ? new T.Vector3(0, 0.03, -1) : v === 'lado' ? new T.Vector3(1, 0.03, 0) : new T.Vector3(0.42, 0.1, 1).normalize();
+    return v === 'frente' ? new T.Vector3(0, 0.03, 1) : v === 'costas' ? new T.Vector3(0, 0.03, -1) : v === 'lado' ? new T.Vector3(1, 0.03, 0) : this.atlas.especie === 'humano' ? new T.Vector3(0.42, 0.1, 1).normalize() : new T.Vector3(1, 0.16, 0.55).normalize();
   }
 
   private moveCamera(target: T.Vector3, position: T.Vector3, instant = false) {
@@ -353,34 +319,38 @@ export class AtlasScene {
     this.camAnim = { from: this.camera.position.clone(), to: position, tFrom: this.controls.target.clone(), tTo: target, t: 0 };
   }
 
+  /** espaço coberto por painéis, em pontos da tela: o modelo se centraliza no que sobra */
+  setMargens(m: Partial<Margens>) { Object.assign(this.alvoMargem, m); this.dirty = true; if (!this.ready) Object.assign(this.margem, this.alvoMargem); }
+  private margem: Margens = { t: 20, r: 10, b: 20, l: 10 };
+  private alvoMargem: Margens = { ...this.margem };
+  private enquadrar(x = 0, y = 0, lw = this.el.clientWidth, lh = this.el.clientHeight) {
+    const m = this.margem;
+    this.camera.setViewOffset(this.el.clientWidth, this.el.clientHeight, (m.r - m.l) / 2 + x, (m.b - m.t) / 2 + y, lw, lh);
+  }
   private distanceFor(size: T.Vector3) {
-    const w = this.el.clientWidth, h = this.el.clientHeight;
-    const fov = T.MathUtils.degToRad(this.camera.fov);
-    const mobile = w < 760;
-    const usableH = mobile ? 0.62 : 0.84;
-    const dH = (size.y / usableH) / (2 * Math.tan(fov / 2));
-    const dW = (Math.max(size.x, size.z) / (mobile ? 0.9 : 0.7)) / (2 * Math.tan(fov / 2)) / this.camera.aspect;
-    return Math.max(dH, dW, 0.12);
+    const w = this.el.clientWidth, h = this.el.clientHeight, m = this.alvoMargem;
+    const k = 2 * Math.tan(T.MathUtils.degToRad(this.camera.fov) / 2);
+    const uH = Math.max(0.2, (h - m.t - m.b) / h) * 0.94, uW = Math.max(0.2, (w - m.l - m.r) / w) * 0.94;
+    return Math.max(size.y / uH / k, Math.max(size.x, size.z) / uW / k / this.camera.aspect, 0.12);
   }
 
   setView(v: View, instant = false) {
-    const box = new T.Box3(new T.Vector3(-0.3, 0, -0.15), new T.Vector3(0.3, 1.75, 0.15));
+    const box = this.corpo.clone();
     const center = box.getCenter(new T.Vector3());
-    const mobile = this.el.clientWidth < 760;
-    if (mobile) center.y -= 0.12;
-    const d = this.distanceFor(box.getSize(new T.Vector3()));
+    const size = box.getSize(new T.Vector3());
+    if (this.atlas.especie !== 'humano') { if (v === 'lado' || v === 'tres-quartos') size.x = 0; else size.z = 0; }
+    const d = this.distanceFor(size);
     this.moveCamera(center, center.clone().addScaledVector(this.dirFor(v), d), instant);
   }
 
   frameParts(ids: string[]) {
     const box = new T.Box3();
-    ids.forEach((id) => { const i = this.index.get(id); if (i !== undefined) box.union(this.bounds[i]); });
+    ids.forEach((id) => { const i = this.index.get(id); if (i !== undefined) box.union(this.caixa(i)); });
     if (box.isEmpty()) return;
     const center = box.getCenter(new T.Vector3());
     const size = box.getSize(new T.Vector3()).max(new T.Vector3(0.06, 0.06, 0.06));
     const d = this.distanceFor(size.multiplyScalar(1.5));
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    if (this.el.clientWidth < 760) center.y -= size.y * 0.12;
     this.moveCamera(center, center.clone().addScaledVector(dir, d));
   }
 
@@ -393,7 +363,7 @@ export class AtlasScene {
   /** posição na tela do centro de uma estrutura (para etiquetas) */
   screenOf(id: string): { x: number; y: number } | null {
     const i = this.index.get(id); if (i === undefined) return null;
-    const c = this.bounds[i].getCenter(new T.Vector3()).project(this.camera);
+    const c = this.caixa(i).getCenter(new T.Vector3()).project(this.camera);
     if (c.z > 1) return null;
     return { x: ((c.x + 1) / 2) * this.el.clientWidth, y: ((1 - c.y) / 2) * this.el.clientHeight };
   }
@@ -401,25 +371,9 @@ export class AtlasScene {
   // ---------------- ponteiro ----------------
   private bindPointer() {
     const dom = this.renderer.domElement;
-    const ray = new T.Raycaster(), ptr = new T.Vector2(), hit = new T.Vector3();
     let down: { x: number; y: number; id: number; moved: boolean } | null = null, touches = 0;
     let hoverTimer = 0;
-    const pick = (cx: number, cy: number) => {
-      if (!this.ready) return -1;
-      const rect = dom.getBoundingClientRect();
-      ptr.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
-      ray.setFromCamera(ptr, this.camera);
-      let best = Infinity, found = -1;
-      const solid = this.atlas.parts.some((p, i) => p.system !== 'integumentary' && this.data[i * 4 + 3] > 0.5);
-      this.pickers.forEach((mesh, i) => {
-        if (!mesh || this.data[i * 4 + 3] < 0.5) return;
-        if (solid && this.atlas.parts[i].system === 'integumentary') return;
-        if (!ray.ray.intersectBox(this.bounds[i], hit)) return;
-        const h = ray.intersectObject(mesh, false);
-        if (h[0] && h[0].distance < best) { best = h[0].distance; found = i; }
-      });
-      return found;
-    };
+    const pick = (cx: number, cy: number) => this.pick(cx, cy);
     dom.addEventListener('pointerdown', (e) => { touches++; down = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: touches > 1 }; this.opts.onHover?.(null, 0, 0); });
     dom.addEventListener('pointermove', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : 5)) down.moved = true;
@@ -445,11 +399,34 @@ export class AtlasScene {
     dom.addEventListener('pointercancel', () => { touches = Math.max(0, touches - 1); down = null; });
   }
 
+  /** Desenha só um quadradinho sob o dedo, com o número de cada estrutura no lugar da cor. */
+  private pick(cx: number, cy: number): number {
+    if (!this.ready) return -1;
+    const r = this.renderer, rect = r.domElement.getBoundingClientRect();
+    const solido = this.atlas.parts.some((p, i) => p.system !== 'integumentary' && this.data[i * 4 + 3] > 0.5);
+    const guardados: [T.Mesh, T.Material][] = [];
+    this.malhas.forEach((m, s) => { guardados.push([m, m.material as T.Material]); m.material = this.pickMat; if (solido && s === 'integumentary') m.visible = false; });
+    this.chao.forEach((m) => (m.visible = false));
+    const meio = (PICK - 1) / 2;
+    this.enquadrar(cx - rect.left - meio, cy - rect.top - meio, PICK, PICK);
+    r.setRenderTarget(this.pickAlvo); r.clear(); r.render(this.scene, this.camera); 
+    r.readRenderTargetPixels(this.pickAlvo, 0, 0, PICK, PICK, this.pickBuf);
+    r.setRenderTarget(null); this.enquadrar();
+    guardados.forEach(([m, mat]) => { m.material = mat; m.visible = true; }); this.chao.forEach((m) => (m.visible = true));
+    let melhor = -1, dist = Infinity;
+    for (let y = 0; y < PICK; y++) for (let x = 0; x < PICK; x++) {
+      const o = (y * PICK + x) * 4, id = this.pickBuf[o] + this.pickBuf[o + 1] * 256 - 1, d = (x - meio) ** 2 + (y - meio) ** 2;
+      if (id >= 0 && id < this.atlas.parts.length && d < dist) { dist = d; melhor = id; }
+    }
+    this.dirty = true;
+    return melhor;
+  }
+  private pickBuf = new Uint8Array(PICK * PICK * 4);
+
   private resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight;
     if (!w || !h) return;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, w < 768 ? 1.5 : 2));
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h; this.enquadrar();
     this.renderer.setSize(w, h);
     if (!this.started) { this.started = true; this.setView('tres-quartos', true); }
     this.dirty = true;
@@ -459,9 +436,9 @@ export class AtlasScene {
   private animate = () => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.animate);
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    this.uniforms.time.value += dt;
-    if (Math.abs(this.focus - this.focusTarget) > 0.001) { this.focus = T.MathUtils.damp(this.focus, this.focusTarget, 9, dt); this.uniforms.focus.value = this.focus; this.dirty = true; }
+    const real = this.clock.getDelta(), dt = Math.min(real, 0.05);
+    this.uniforms.uTime.value += dt;
+    if (Math.abs(this.focus - this.focusTarget) > 0.001) { this.focus = T.MathUtils.damp(this.focus, this.focusTarget, 9, dt); this.uniforms.uFocus.value = this.focus; this.dirty = true; }
     if (this.camAnim) {
       const a = this.camAnim; a.t = Math.min(1, a.t + dt * 1.6);
       const k = 1 - Math.pow(1 - a.t, 3);
@@ -469,17 +446,29 @@ export class AtlasScene {
       if (a.t >= 1) this.camAnim = null;
       this.dirty = true;
     }
+    const m = this.margem, am = this.alvoMargem;
+    if ((['t', 'r', 'b', 'l'] as const).some((k) => Math.abs(m[k] - am[k]) > 0.5)) {
+      for (const k of ['t', 'r', 'b', 'l'] as const) m[k] = Math.abs(m[k] - am[k]) < 1 ? am[k] : T.MathUtils.damp(m[k], am[k], 9, dt);
+      this.enquadrar(); this.dirty = true;
+    }
     this.controls.update();
-    const animated = this.selected.size > 0 || [...this.marks.values()].includes('alvo');
-    if (this.dirty || animated) { this.renderer.render(this.scene, this.camera); this.dirty = false; }
+    // no modo leve a cor não pulsa: a tela só é redesenhada quando algo muda, o que poupa bateria
+    const animated = this.qualidade !== 'leve' && (this.selected.size > 0 || [...this.marks.values()].includes('alvo'));
+    if (this.dirty || animated) { this.renderer.render(this.scene, this.camera); this.dirty = false; this.medir(real); } else this.lentos = 0;
   };
 
+  /** se a animação engasgar, desenha com menos pontos */
+  private medir(dt: number) {
+    if (!this.ready || dt > 0.5) return;
+    this.lentos = dt > 0.036 ? this.lentos + 1 : Math.max(0, this.lentos - 2);
+    if (this.lentos > 24 && this.pr > 0.75) { this.lentos = 0; this.pr = Math.max(0.75, this.pr * 0.82); this.renderer.setPixelRatio(this.pr); this.renderer.render(this.scene, this.camera); }
+  }
+
   dispose() {
-    this.disposed = true; this.abort.abort(); cancelAnimationFrame(this.frame); this.observer.disconnect();
+    this.disposed = true; marcarAbrindo(false); this.abort.abort(); cancelAnimationFrame(this.frame); this.observer.disconnect();
     this.controls?.dispose();
     this.scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); } });
-    this.pickers.forEach((p) => p?.geometry.dispose());
-    this.stateTex.dispose(); this.selTex.dispose();
-    this.renderer?.dispose(); this.renderer?.domElement.remove();
+    this.stateTex.dispose(); this.selTex.dispose(); this.limbTex.dispose(); this.pickMat.dispose(); this.pickAlvo.dispose(); this.scene.environment?.dispose();
+    this.renderer?.dispose(); this.renderer?.forceContextLoss(); this.renderer?.domElement.remove();
   }
 }
