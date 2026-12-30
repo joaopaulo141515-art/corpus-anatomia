@@ -1,5 +1,5 @@
 // Guarda o que já foi aberto. Página, textos e índices: rede primeiro. Arquivos com nome fixo por versão: cópia guardada primeiro.
-const CACHE = 'corpus-v1';
+const CACHE = 'corpus-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 const guardar = (req, res) => { if (res.status === 200) { const c = res.clone(); caches.open(CACHE).then((k) => k.put(req, c)).catch(() => {}); } return res; };

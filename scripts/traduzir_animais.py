@@ -12,6 +12,19 @@ cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
 SP = {'dog': 'cachorro', 'cat': 'gato', 'horse': 'cavalo', 'cow': 'vaca'}
 GLOSS = json.load(open(os.path.join(AQUI, 'glossario-animais.json')))
 
+# Frases revisadas à mão mandam sobre a tradução automática.
+REVISADAS = json.load(open(os.path.join(AQUI, 'traducoes-revisadas.json')))
+# Termos que confundem o tradutor: trocados no espanhol ANTES de traduzir.
+D = dict(craneal='cranial', caudal='caudal', medial='medial', lateral='lateral', dorsal='dorsal', ventral='ventral', distal='distal', proximal='proximal', craneodorsal='craniodorsal', caudodorsal='caudodorsal')
+ANTES = [(r'\bhacia (?:el |la )?(' + '|'.join(D) + r')\b', lambda m: 'en sentido ' + D[m.group(1)]), (r'\b[Mm]enudillo\b', 'boleto'), (r'\b[Mm]enudillos\b', 'boletos'),
+    (r'\bla babilla\b', 'la rodilla'), (r'\bbabilla\b', 'rodilla'), (r'\b[Zz]arpa\b', 'pata'), (r'\b[Zz]arpas\b', 'patas'), (r'\ben la estación\b', 'cuando el animal está de pie'),
+    (r'\bapófisis\b', 'proceso'), (r'^Cara\b', 'Superficie'), (r'\bcara (?=craneal|caudal|medial|lateral|dorsal|ventral|palmar|plantar|articular|interna|externa)', 'superficie '),
+    (r'^Vientre\b', 'El vientre muscular'), (r'^Rama\b', 'La rama'), (r'^Cresta\b', 'La cresta'), (r'^Cursa con\b', 'La enfermedad se presenta con'), (r'\bcraneal(es)?\b', r'cranial\1'), (r'^Úlcera\b', 'La úlcera'), (r'^Única\b', 'La única'), (r'^Última\b', 'La última'),
+    (r'^(Articula|Cubre|Apoya|Flexiona|Extiende|Recibe|Rodea|Cruza|Drena|Llena|Gira|Lleva|Descansa|Evalúa|Une|Abduce|Sigue|Contacta|Emite)\b', lambda m: 'Este ' + m.group(1).lower())]
+def antes(f):
+    for a, b in ANTES: f = re.sub(a, b, f)
+    return f
+
 def campos(t):
     """front matter simples + seções de um .mdx"""
     m = re.match(r'---\n(.*?)\n---\n?(.*)', t, re.S); cab, corpo = m.group(1), m.group(2)
@@ -37,10 +50,14 @@ for sp in SP:
 for f in sorted(glob.glob(f'{R}/content/pathologies/*/es.mdx')):
     t, r, k, _ = campos(open(f).read()); patol[f.split('/')[-2]] = dict(t=t, r=r)
 
+if os.environ.get("DUMP"):
+    ac = {f: 1 for s in fichas.values() for x in s.values() for c in os.environ['DUMP'] for p in ([x[c]] if isinstance(x[c], str) else x[c]) for f in frases(limpo(p))}
+    ti = {x["t"] + ".": 1 for x in patol.values()}
+    print(json.dumps([[f, cache.get(f)] for f in ac], ensure_ascii=False)); print(json.dumps([[f, cache.get(f)] for f in ti], ensure_ascii=False)); sys.exit()
 fila, vistos = [], set()
 def pede(p):
     for f in frases(limpo(p)):
-        if f not in cache and f not in vistos: vistos.add(f); fila.append(f)
+        if f not in REVISADAS and antes(f) not in cache and f not in vistos: vistos.add(f); fila.append(antes(f))
 # do mais útil para o menos: resumo, fatos, texto geral, clínica
 for campo in (('r',), ('a', 'o', 'i', 'n'), ('geral',), ('k',), ('c',)):
     for sp in fichas:
@@ -70,12 +87,14 @@ if fila:
         gravar(); print(min(len(fila), g + B * 20), '/', len(fila), f'{time.time() - ini:.0f}s', flush=True)
         if time.time() - ini > LIMITE: print('tempo esgotado; rode de novo para continuar'); break
 
+def arruma(s):
+    s = re.sub(r'^(Este|Esta|Isto|Isso|Ele|Ela) (?=[a-zç])', '', s); return s[:1].upper() + s[1:]
 def corrige(s):
     for a, b in GLOSS['trocas']: s = re.sub(a, b, s)
     return s[:1].upper() + s[1:]
 def tr(p):
     fs = frases(limpo(p))
-    return corrige(' '.join(cache[f] for f in fs)) if fs and all(f in cache for f in fs) else ''
+    return corrige(' '.join(REVISADAS.get(f) or arruma(cache[antes(f)]) for f in fs)) if fs and all(f in REVISADAS or antes(f) in cache for f in fs) else ''
 trl = lambda v: ' '.join(x for x in (tr(p) for p in v) if x)
 faltam = 0
 for sp, pt in SP.items():

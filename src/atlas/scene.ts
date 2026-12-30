@@ -13,7 +13,7 @@ export type Especie = 'humano' | 'cachorro' | 'gato' | 'cavalo' | 'vaca';
 export interface Part {
   id: string; name: string; pt: string; system: SystemId; bounds: [number[], number[]];
   /** só nos animais: chave da ficha, subparte, lado, fidelidade da malha e licença não comercial */
-  slug?: string; sub?: string; lado?: 'E' | 'D' | ''; fid?: 'scan' | 'modeled' | 'illustrative'; nc?: 1;
+  ax?: [number, number, number]; slug?: string; sub?: string; lado?: 'E' | 'D' | ''; fid?: 'scan' | 'modeled' | 'illustrative'; nc?: 1;
 }
 interface Arquivo { url: string; v: number; i: number; p: [number, number, number]; kb: number }
 export interface Atlas {
@@ -67,11 +67,61 @@ interface Options {
 
 /** lado, em pontos da tela, da área testada em cada toque: dá uma folga para acertar estruturas finas */
 const PICK = 9;
-const VERT_COMUM = `attribute float partIndex; uniform sampler2D partState; uniform sampler2D selState; uniform sampler2D limbState; uniform vec3 uQmin; uniform float uQ;${POSE_GLSL}`;
+const VERT_COMUM = `attribute float pacote; attribute float ao; uniform sampler2D axState; varying float vAo; varying float vTendao; varying vec3 vRep; varying vec4 vEixo;
+  // 12 bits baixos: estrutura; 4 bits altos: quanto é tendão
+  #define partIndex float(int(pacote + .5) & 4095)
+  uniform sampler2D partState; uniform sampler2D selState; uniform sampler2D limbState; uniform vec3 uQmin; uniform float uQ;${POSE_GLSL}`;
 const VERT_POSICAO = `
   vec3 pPose = position * uQ + uQmin; vec3 nPose = normal;
   ivec2 suv = ivec2(int(partIndex + .5), 0); vec4 st = texelFetch(partState, suv, 0);
+  vRep = pPose; vAo = ao; vTendao = float(int(pacote + .5) >> 12) / 15.; vEixo = texelFetch(axState, suv, 0);
   dobrar(pPose, nPose, texelFetch(limbState, suv, 0));`;
+// Textura calculada na hora, sem imagens: fibras seguem o eixo real do músculo, osso ganha poros e manchas.
+/** cubo de 32³ valores aleatórios que se repete: uma leitura por amostra, com mipmaps para não cintilar de longe */
+function cuboRuido() {
+  const d = new Uint8Array(32 ** 3); let x = 1234567;
+  for (let i = 0; i < d.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; d[i] = x & 255; }
+  const t = new T.Data3DTexture(d, 32, 32, 32); t.format = T.RedFormat; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping;
+  t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+}
+const FRAG_TECIDO = `varying float vAo; varying float vTendao; varying vec3 vRep; varying vec4 vEixo; uniform float uAo;
+  uniform mediump sampler3D uRuido; float ruido(vec3 p) { return texture(uRuido, p / 32.).r; }
+  float feixe(vec3 p, vec3 e, float n) { float a = dot(p, e); return ruido((p - e * a) * n + e * a * n * .045); }
+  vec3 relevo(vec3 pos, vec3 n, float h, float lado) { vec3 dx = dFdx(pos), dy = dFdy(pos), r1 = cross(dy, n), r2 = cross(n, dx); float d = dot(dx, r1) * lado;
+    vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
+`;
+const FRAG_COR = `float altura = 0., rugoso = 0.; float passo = length(fwidth(vRep));
+  float luz = mix(1., clamp(vAo, 0., 1.), uAo);
+  #ifdef MUSCULO
+    float t = smoothstep(.15, .75, vTendao);
+    diffuseColor.rgb *= .93 + .14 * ruido(vRep * 26.);
+    #ifndef LEVE
+    if (vEixo.w > .5) {
+      float g = 1. - smoothstep(.0008, .0026, passo), f = 1. - smoothstep(.0002, .0008, passo);
+      float c = feixe(vRep + 1.3, vEixo.xyz, 120.) - .5;
+      float a = feixe(vRep, vEixo.xyz, 330.), b = f > .01 ? feixe(vRep + 3.7, vEixo.xyz, 1100.) : .5;
+      float fibra = c * .55 + (a - .5) * .95 * g + (b - .5) * .7 * f;
+      diffuseColor.rgb *= 1. + fibra * mix(.85, .25, t); altura = fibra * .0008;
+    }
+    #endif
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .74, .64) * (.94 + .12 * ruido(vRep * 60.)), t * .92); rugoso = -.10 * t;
+    vec3 fundo = mix(vec3(.16, .022, .018), vec3(.33, .22, .15), t);
+  #elif defined(OSSO)
+    float mancha = ruido(vRep * 34.) * .6 + ruido(vRep * 90.) * .4;
+    diffuseColor.rgb *= mix(vec3(.90, .83, .71), vec3(1.04, 1.03, 1.), mancha);
+    #ifndef LEVE
+    float poro = ruido(vRep * 700.); float fp = 1. - smoothstep(.0004, .0016, passo); altura = (poro - .5) * .00022 * fp; rugoso = .1;
+    #endif
+    vec3 fundo = vec3(.27, .15, .075);
+  #else
+    vec3 fundo = diffuseColor.rgb * diffuseColor.rgb * .35;
+  #endif
+  diffuseColor.rgb = mix(fundo * .6, diffuseColor.rgb, smoothstep(.04, .82, luz));
+  #ifdef LEVE
+    // sem reflexo de luz branca a cor fica crua; mistura um pouco do tom de brilho que o modo completo tem
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .42, .38), .13 * luz);
+  #endif`;
 interface Margens { t: number; r: number; b: number; l: number }
 type Classe = [number, number, number, number];
 
@@ -88,6 +138,8 @@ export class AtlasScene {
   private stateTex: T.DataTexture;
   private selTex: T.DataTexture;
   private limbTex: T.DataTexture;
+  private axTex: T.DataTexture;
+  private ruido = cuboRuido();
   private width: number;
   private bounds: T.Box3[];
   private corpo = new T.Box3();
@@ -130,11 +182,14 @@ export class AtlasScene {
     const limb = new Float32Array(this.width * 4);
     this.classes.forEach((c, i) => limb.set(c, i * 4));
     this.limbTex = new T.DataTexture(limb, this.width, 1, T.RGBAFormat, T.FloatType); this.limbTex.needsUpdate = true;
+    const eixos = new Float32Array(this.width * 4);
+    atlas.parts.forEach((p, i) => p.ax && eixos.set([...p.ax, 1], i * 4));
+    this.axTex = new T.DataTexture(eixos, this.width, 1, T.RGBAFormat, T.FloatType); this.axTex.needsUpdate = true;
     this.bounds = atlas.parts.map((p) => new T.Box3(new T.Vector3().fromArray(p.bounds[0]), new T.Vector3().fromArray(p.bounds[1])));
     if (atlas.especie === 'humano') this.corpo.set(new T.Vector3(-0.3, 0, -0.15), new T.Vector3(0.3, 1.75, 0.15));
     else this.bounds.forEach((b) => this.corpo.union(b));
     this.uniforms = {
-      partState: { value: this.stateTex }, selState: { value: this.selTex }, limbState: { value: this.limbTex },
+      partState: { value: this.stateTex }, selState: { value: this.selTex }, limbState: { value: this.limbTex }, axState: { value: this.axTex }, uRuido: { value: this.ruido }, uAo: { value: 1 },
       uQmin: { value: new T.Vector3().fromArray(atlas.quant.min) }, uQ: { value: atlas.quant.passo },
       uFocus: { value: 0 }, uHasSel: { value: 0 }, uTime: { value: 0 }, ...this.art.uniforms,
     };
@@ -160,8 +215,8 @@ export class AtlasScene {
     r.setPixelRatio(this.pr);
     r.setClearColor(0x000000, 0);
     r.outputColorSpace = T.SRGBColorSpace;
-    r.toneMapping = T.ACESFilmicToneMapping;
-    r.toneMappingExposure = leve ? 1.05 : 0.74;
+    r.toneMapping = T.NeutralToneMapping; // mantém a cor do tecido; o ACES deixava o músculo salmão
+    r.toneMappingExposure = 1;
     el.appendChild(r.domElement);
     r.domElement.setAttribute('aria-label', `${atlas.especie === 'humano' ? 'Corpo humano' : 'Animal'} em 3D. Arraste para girar, use dois dedos ou a roda do mouse para ampliar e toque em uma estrutura para ver o nome.`);
     r.domElement.addEventListener('webglcontextlost', (e) => {
@@ -170,6 +225,7 @@ export class AtlasScene {
       opts.onError?.('O aparelho ficou sem memória para o 3D. O modo leve foi ligado.');
     });
 
+    (el as HTMLElement & { cena?: AtlasScene }).cena = this; // usado pelos testes de tela
     this.controls = new OrbitControls(this.camera, r.domElement);
     const c = this.controls;
     c.enableDamping = true; c.dampingFactor = 0.08; c.minDistance = 0.08; c.maxDistance = 9; c.maxPolarAngle = Math.PI * 0.97;
@@ -183,12 +239,25 @@ export class AtlasScene {
       this.scene.environment = pmrem.fromScene(room, 0.04).texture;
       room.dispose(); pmrem.dispose();
     }
-    this.scene.add(new T.HemisphereLight(0xfff4ea, leve ? 0x3a3c44 : 0x1a1c22, leve ? 2.4 : 0.9));
-    const key = new T.DirectionalLight(0xfff2e6, 2.2); key.position.set(-2, 4, 3); this.scene.add(key);
-    const rim = new T.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(2.5, 2, -3); this.scene.add(rim);
-    const fill = new T.DirectionalLight(0xff8a70, 0.5); fill.position.set(3, 0.5, 2); this.scene.add(fill);
+    this.scene.environmentIntensity = 0.42;
+    this.scene.add(new T.HemisphereLight(0xfff4ea, 0x2a2426, leve ? 1.5 : 0.55));
+    const alto = atlas.especie === 'humano' ? 0.87 : this.corpo.max.y / 2;
+    const key = this.sol; key.position.set(-1.7, alto + 2.6, 2.7); key.target.position.set(0, alto, 0); this.scene.add(key, key.target);
+    const rim = new T.DirectionalLight(0xa9c8ff, 1.5); rim.position.set(2.5, 2, -3); this.scene.add(rim);
+    // luz fraca presa à câmera: as costas nunca ficam no escuro
+    const testa = new T.DirectionalLight(0xffe9dc, leve ? 0.9 : 0.75); testa.position.set(0.3, 0.4, 1); testa.target.position.set(0, 0, -1); this.camera.add(testa, testa.target); this.scene.add(this.camera);
+    if (!leve) {
+      r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; // só refaz quando o corpo muda
+      key.castShadow = true; const l = key.shadow, c2 = l.camera, m = atlas.especie === 'humano' ? 1.05 : 1.15;
+      l.mapSize.setScalar(this.qualidade === 'alta' ? 4096 : 2048); l.normalBias = 0.006; l.bias = -0.0012; l.radius = 2.5;
+      c2.left = c2.bottom = -m; c2.right = c2.top = m; c2.near = 1.5; c2.far = 6.5;
+    }
 
-    // pedestal discreto
+    // pedestal discreto, com uma sombra suave sob o corpo
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const cx = cv.getContext('2d')!, gr = cx.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.75)'); gr.addColorStop(0.5, 'rgba(0,0,0,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+    const som = new T.Mesh(new T.PlaneGeometry(atlas.especie === 'humano' ? 0.75 : 0.8, atlas.especie === 'humano' ? 0.6 : 1.7), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false }));
+    som.rotation.x = -Math.PI / 2; som.position.y = -0.008; this.scene.add(som); this.chao.push(som);
     const raio = atlas.especie === 'humano' ? 0.6 : 0.95;
     const disc = new T.Mesh(new T.CircleGeometry(raio + 0.02, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035 }));
     disc.rotation.x = -Math.PI / 2; disc.position.y = -0.012; this.scene.add(disc); this.chao.push(disc);
@@ -201,21 +270,37 @@ export class AtlasScene {
     queueMicrotask(() => this.inicio());
     this.animate();
   }
+  /** câmera em um ponto exato (testes e capturas) */
+  olhar(alvo: number[], de: number[]) { this.camAnim = null; this.controls.target.fromArray(alvo); this.camera.position.fromArray(de); this.dirty = true; }
   private chao: T.Mesh[] = [];
+  private sol = new T.DirectionalLight(0xfff1e2, 2.5);
+  /** a sombra usa o corpo dobrado e ignora o que está escondido */
+  private matSombra() {
+    const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, this.uniforms); sh.vertexShader = VERT_COMUM + '\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', `${VERT_POSICAO} vec3 transformed = pPose;`).replace('#include <project_vertex>', '#include <project_vertex>\n if (st.w < .5) gl_Position = vec4(2., 2., 2., 1.);'); };
+    return m;
+  }
+  private refazSombra() { if (this.renderer) this.renderer.shadowMap.needsUpdate = true; this.dirty = true; }
 
   private material(system: SystemId) {
-    const info = SYSTEMS.find((s) => s.id === system)!;
+    const info = SYSTEMS.find((s) => s.id === system)!, cor = ({ muscular: '#96463c', skeletal: '#d8cfba', connective: '#cbc6b2' } as Partial<Record<SystemId, string>>)[system] ?? info.cor;
     const skin = system === 'integumentary';
-    const base = { color: info.cor, side: T.DoubleSide, transparent: skin, opacity: skin ? 0.12 : 1, depthWrite: !skin };
-    const m = this.qualidade === 'leve' ? new T.MeshLambertMaterial(base) : new T.MeshStandardMaterial({ ...base, metalness: 0.05, roughness: system === 'skeletal' ? 0.62 : 0.48 });
+    const base = { color: cor, side: T.DoubleSide, transparent: skin, opacity: skin ? 0.12 : 1, depthWrite: !skin };
+    const leve = this.qualidade === 'leve';
+    const m = leve ? new T.MeshLambertMaterial(base) : new T.MeshStandardMaterial({ ...base, metalness: 0.05, roughness: system === 'skeletal' ? 0.6 : 0.42 });
+    // sem esta chave o three.js usa o mesmo shader para todos os tecidos
+    m.customProgramCacheKey = () => `tecido-${leve}-${system === 'muscular' || system === 'skeletal' ? system : 'outro'}`;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
-      sh.vertexShader = `${VERT_COMUM} varying float vVis; varying vec4 vSel;\n` + sh.vertexShader
+      sh.vertexShader = `${VERT_COMUM} varying vec4 vSel;\n` + sh.vertexShader
         .replace('#include <beginnormal_vertex>', `${VERT_POSICAO} vec3 objectNormal = nPose;`)
-        .replace('#include <begin_vertex>', 'vec3 transformed = pPose; vVis = st.w; vSel = texelFetch(selState, ivec2(int(partIndex + .5), 0), 0);');
-      sh.fragmentShader = 'varying float vVis; varying vec4 vSel; uniform float uFocus; uniform float uHasSel; uniform float uTime;\n' + sh.fragmentShader;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vVis < 0.5) discard;');
+        .replace('#include <begin_vertex>', 'vec3 transformed = pPose; vSel = texelFetch(selState, suv, 0);')
+        // escondida: sai da tela aqui, sem "discard", para a placa pular o que está atrás de outra coisa
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n if (st.w < .5) gl_Position = vec4(2., 2., 2., 1.);');
+      sh.fragmentShader = `${leve ? '#define LEVE\n' : ''}#define ${system === 'muscular' ? 'MUSCULO' : system === 'skeletal' ? 'OSSO' : 'OUTRO'}\n${FRAG_TECIDO}` + 'varying vec4 vSel; uniform float uFocus; uniform float uHasSel; uniform float uTime;\n' + sh.fragmentShader;
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        ${FRAG_COR}
         float pulse = 0.5 + 0.5 * sin(uTime * 4.0);
         // r = selecionado, g = certo, b = errado, a = alvo
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.55, 0.52), vSel.r * (0.78 + 0.12 * pulse));
@@ -225,6 +310,10 @@ export class AtlasScene {
         float marked = max(max(vSel.r, vSel.g), max(vSel.b, vSel.a));
         float dim = uFocus * uHasSel * (1.0 - marked);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * 0.4, dim * 0.72);`);
+      if (!leve) sh.fragmentShader = sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + rugoso, .2, 1.);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = relevo(-vViewPosition, normal, altura, faceDirection);')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectSpecular *= mix(1., luz * luz, .9); reflectedLight.directSpecular *= mix(1., luz, .8);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(0.02, 0.12, 0.11) * vSel.r * (0.5 + 0.5 * pulse);`);
     };
@@ -240,7 +329,8 @@ export class AtlasScene {
       if (this.disposed) return;
       const g = new T.BufferGeometry(), ip = new T.InterleavedBuffer(pos, 4), n = new T.InterleavedBuffer(nor, 4), ind = new T.BufferAttribute(idx, 1);
       g.setAttribute('position', new T.InterleavedBufferAttribute(ip, 3, 0));
-      g.setAttribute('partIndex', new T.InterleavedBufferAttribute(ip, 1, 3));
+      g.setAttribute('pacote', new T.InterleavedBufferAttribute(ip, 1, 3));
+      g.setAttribute('ao', new T.InterleavedBufferAttribute(n, 1, 3, true));
       g.setAttribute('normal', new T.InterleavedBufferAttribute(n, 3, 0, true));
       g.setIndex(ind);
       g.boundingSphere = new T.Sphere(this.corpo.getCenter(new T.Vector3()), 3);
@@ -249,7 +339,9 @@ export class AtlasScene {
       for (const b of [ip, n, ind] as unknown as { onUploadCallback: () => void }[]) b.onUploadCallback = soltar as never;
       const mesh = new T.Mesh(g, this.material(sis)); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
       if (sis === 'integumentary') mesh.renderOrder = 5;
-      this.scene.add(mesh); this.malhas.set(sis, mesh); this.dirty = true;
+      else mesh.renderOrder = sis === 'muscular' ? 0 : sis === 'skeletal' ? 1 : 2; // de fora para dentro
+      if (sis !== 'integumentary' && this.qualidade !== 'leve') { mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = this.matSombra(); }
+      this.scene.add(mesh); this.malhas.set(sis, mesh); this.refazSombra();
     });
     p.catch(() => this.pedidos.delete(sis));
     this.pedidos.set(sis, p);
@@ -283,16 +375,18 @@ export class AtlasScene {
   setVisible(systems: SystemId[]) { this.visible = new Set(systems); this.sync(); }
   setSelected(ids: string[]) { this.selected = new Set(ids); this.sync(); }
   setMarks(marks: Map<string, 'certo' | 'errado' | 'alvo'>) { this.marks = new Map(marks); this.sync(); }
-  setIsolate(on: boolean) { this.isolate = on; this.sync(); if (on) this.frameParts([...this.selected]); }
+  setIsolate(on: boolean) { this.isolate = on; this.uniforms.uAo.value = on ? 0.35 : 1; // isolada, a peça não tem vizinhos que façam sombra
+    this.sync(); if (on) this.frameParts([...this.selected]); }
   setFocus(on: boolean) { this.focusTarget = on ? 1 : 0; this.dirty = true; }
   getPose(): Pose { return structuredClone(this.art.pose); }
   /** Dobra as articulações (graus). Um número vale para os dois lados; [esquerdo, direito] separa. */
-  setPose(p: PoseParcial) { this.art.set(p); this.dirty = true; }
+  setPose(p: PoseParcial) { this.art.set(p); this.refazSombra(); }
   private caixa(i: number) { return this.art.caixa(this.bounds[i], this.classes[i]); }
 
   isVisible(id: string) { const i = this.index.get(id); return i !== undefined && this.data[i * 4 + 3] > 0.5; }
 
   private sync() {
+    this.refazSombra();
     const { atlas } = this;
     atlas.parts.forEach((p, i) => {
       const s = this.selected.has(p.id);
@@ -468,7 +562,7 @@ export class AtlasScene {
     this.disposed = true; marcarAbrindo(false); this.abort.abort(); cancelAnimationFrame(this.frame); this.observer.disconnect();
     this.controls?.dispose();
     this.scene.traverse((o) => { if (o instanceof T.Mesh) { o.geometry.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); } });
-    this.stateTex.dispose(); this.selTex.dispose(); this.limbTex.dispose(); this.pickMat.dispose(); this.pickAlvo.dispose(); this.scene.environment?.dispose();
+    this.stateTex.dispose(); this.selTex.dispose(); this.limbTex.dispose(); this.axTex.dispose(); this.ruido.dispose(); this.pickMat.dispose(); this.pickAlvo.dispose(); this.scene.environment?.dispose();
     this.renderer?.dispose(); this.renderer?.forceContextLoss(); this.renderer?.domElement.remove();
   }
 }

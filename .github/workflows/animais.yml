@@ -28,6 +28,7 @@ jobs:
         run: |
           npm install --prefix scripts/modelos
           node scripts/modelos/animais.mjs "$RUNNER_TEMP/vet" public/models
+          for a in cachorro gato cavalo vaca; do node scripts/modelos/sombra.mjs public/models $a; done
       - uses: actions/setup-python@v7
         if: steps.ver.outputs.mudou == 'sim'
         with: { python-version: '3.12' }

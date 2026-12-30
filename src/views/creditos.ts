@@ -166,6 +166,9 @@ export function mountCreditos(root: HTMLElement) {
     <h2>Modelo 3D do corpo</h2>
     <p><b>BodyParts3D</b>, © The Database Center for Life Science, licenciado sob <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC Attribution 4.0 International</a>. As malhas foram simplificadas e agrupadas por sistema. Os nomes seguem a ontologia FMA (Foundational Model of Anatomy).</p>
 
+    <h2>Acabamento do 3D</h2>
+    <p>As sombras, as fibras dos músculos e a textura dos ossos são calculadas por este app. A cor de tendão é uma estimativa pela espessura de cada músculo. São ilustração, não medida.</p>
+
     <h2>Animais</h2>
     <p>Os modelos e textos vêm do <a href="https://github.com/Ketbome/vet-atlas" target="_blank" rel="noopener">Vet Atlas</a> (código MIT; textos <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>). As malhas foram simplificadas e convertidas. Os textos foram traduzidos do espanhol por programa e a tradução segue a mesma licença CC BY-SA 4.0. O Vet Atlas reúne estas fontes:</p>
     <ul>${FONTES.map(([n, l, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${n}</a> · ${l}</li>`).join('')}</ul>
