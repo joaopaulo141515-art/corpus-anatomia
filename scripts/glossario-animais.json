@@ -204,6 +204,1343 @@
   [
    "\\bcadela a\\b",
    "cadela à"
+  ],
+  [
+   "\\b[Pp]eroné\\b",
+   "fíbula"
+  ],
+  [
+   "\\bdo fíbula\\b",
+   "da fíbula"
+  ],
+  [
+   "\\bo fíbula\\b",
+   "a fíbula"
+  ],
+  [
+   "\\bao fíbula\\b",
+   "à fíbula"
+  ],
+  [
+   "\\bno fíbula\\b",
+   "na fíbula"
+  ],
+  [
+   "\\b[Pp]erone(o|al)\\b",
+   "fibular"
+  ],
+  [
+   "\\b[Rr]otulian[oa]s\\b",
+   "patelares"
+  ],
+  [
+   "\\b[Rr]otulian[oa]\\b",
+   "patelar"
+  ],
+  [
+   "\\b[Tt]rocant[eé]rio\\b",
+   "trocanter"
+  ],
+  [
+   "\\b[Tt]rocânter\\b",
+   "trocanter"
+  ],
+  [
+   "\\b[Ee]sternão\\b",
+   "esterno"
+  ],
+  [
+   "\\b[Ii]squião\\b",
+   "ísquio"
+  ],
+  [
+   "\\bdo púbico (?=e\\b)",
+   "do púbis "
+  ],
+  [
+   "\\bdo púbico,",
+   "do púbis,"
+  ],
+  [
+   "\\bcrista do íleo\\b",
+   "crista do ílio"
+  ],
+  [
+   "\\bcorpo do íleo\\b",
+   "corpo do ílio"
+  ],
+  [
+   "\\basa do íleo\\b",
+   "asa do ílio"
+  ],
+  [
+   "\\b[Ee]pic[ôo]nd[iu]?[ol]+o\\b",
+   "epicôndilo"
+  ],
+  [
+   "\\b[Cc]óndilo",
+   "côndilo"
+  ],
+  [
+   "\\b[Aa]pófises\\b",
+   "processos"
+  ],
+  [
+   "\\bda apófise\\b",
+   "do processo"
+  ],
+  [
+   "\\ba apófise\\b",
+   "o processo"
+  ],
+  [
+   "\\b[Aa]pófise\\b",
+   "processo"
+  ],
+  [
+   "\\b[Ff]aixa (lata|crural|glútea)\\b",
+   "fáscia \\1"
+  ],
+  [
+   "\\b[Tt]oraco-lumbar",
+   "toracolombar"
+  ],
+  [
+   "\\b[Ff]ascia\\b",
+   "fáscia"
+  ],
+  [
+   "\\b[Cc]ervicales\\b",
+   "cervicais"
+  ],
+  [
+   "\\b(infra|supra)espi(?:noso|nhoso|ão)\\b",
+   "\\1espinhal"
+  ],
+  [
+   "\\b[Mm]asset(?:ero|erio)\\b|\\b[Mm]asetero\\b",
+   "masseter"
+  ],
+  [
+   "\\bcalcário comum\\b",
+   "calcâneo comum"
+  ],
+  [
+   "\\b[Oo]lécranon\\b",
+   "olécrano"
+  ],
+  [
+   "\\b[Aa]cromion\\b",
+   "acrômio"
+  ],
+  [
+   "\\b[Ff]rénico\\b",
+   "frênico"
+  ],
+  [
+   "\\bcarpianos\\b",
+   "carpais"
+  ],
+  [
+   "\\bcarpiano\\b",
+   "carpal"
+  ],
+  [
+   "\\b[Mm]etacarpiano\\b",
+   "metacarpal"
+  ],
+  [
+   "\\b[Mm]etacarpianos\\b",
+   "metacarpais"
+  ],
+  [
+   "\\b[Mm]etatarsiano\\b",
+   "metatarsal"
+  ],
+  [
+   "\\b[Mm]etatarsianos\\b",
+   "metatarsais"
+  ],
+  [
+   "\\b[Ee]sternebras\\b",
+   "estérnebras"
+  ],
+  [
+   "\\b[Cc]resta\\b",
+   "crista"
+  ],
+  [
+   "\\bcabeça húmera\\b",
+   "cabeça umeral"
+  ],
+  [
+   "\\b[Dd]iarréia",
+   "diarreia"
+  ],
+  [
+   "\\b[Tt]raquéia\\b",
+   "traqueia"
+  ],
+  [
+   "\\bLcera",
+   "Úlcera"
+  ],
+  [
+   "\\b[Ll]tima",
+   "última"
+  ],
+  [
+   "\\bRg(ão|ãos)\\b",
+   "Órg\\1"
+  ],
+  [
+   "(?<![\\wÀ-ÿ])ltim",
+   "últim"
+  ],
+  [
+   "\\b[Hh]úmero\\b",
+   "úmero"
+  ],
+  [
+   "\\b[Hh]úmera\\b",
+   "umeral"
+  ],
+  [
+   "\\b[Hh]úmeral\\b|\\bhumeral\\b",
+   "umeral"
+  ],
+  [
+   "\\b[Ss]infise\\b",
+   "sínfise"
+  ],
+  [
+   "\\b[Tt]ireóide",
+   "tireoide"
+  ],
+  [
+   "\\b[Pp]aratireóide",
+   "paratireoide"
+  ],
+  [
+   "\\btiróide\\b",
+   "tireoide"
+  ],
+  [
+   "\\b([Ss])esamóide",
+   "\\1esamoide"
+  ],
+  [
+   "\\b([Hh])ióide",
+   "\\1ioide"
+  ],
+  [
+   "\\bestilóide\\b",
+   "estiloide"
+  ],
+  [
+   "\\bcoronóide\\b",
+   "coronoide"
+  ],
+  [
+   "\\bglenóide\\b",
+   "glenoide"
+  ],
+  [
+   "\\blinfóide\\b",
+   "linfoide"
+  ],
+  [
+   "\\besteróides\\b",
+   "esteroides"
+  ],
+  [
+   "\\balcalóides\\b",
+   "alcaloides"
+  ],
+  [
+   "\\bbasiquióide\\b",
+   "basi-hioide"
+  ],
+  [
+   "\\b[Hh]omohióide\\b",
+   "omo-hióideo"
+  ],
+  [
+   "\\bcranianamente\\b",
+   "cranialmente"
+  ],
+  [
+   "\\burolitiase\\b",
+   "urolitíase"
+  ],
+  [
+   "\\bUrolitiase\\b",
+   "Urolitíase"
+  ],
+  [
+   "\\b([Ff])reqüente",
+   "\\1requente"
+  ],
+  [
+   "\\bapóia\\b",
+   "apoia"
+  ],
+  [
+   "\\b([Ee])xocrin([ao])\\b",
+   "\\1xócrin\\2"
+  ],
+  [
+   "\\bfibrotica\\b",
+   "fibrótica"
+  ],
+  [
+   "\\b[Qq]uadriceps\\b",
+   "quadríceps"
+  ],
+  [
+   "\\b[Mm]egacolon\\b",
+   "megacólon"
+  ],
+  [
+   "\\b[Tt]rocânter[eo]\\b",
+   "trocanter"
+  ],
+  [
+   "\\b[Ii]squion\\b",
+   "ísquio"
+  ],
+  [
+   "\\bporto-sistémic",
+   "portossistêmic"
+  ],
+  [
+   "\\bsupercondílea\\b",
+   "supracondilar"
+  ],
+  [
+   "\\btuberosidade calcânica\\b",
+   "tuberosidade calcânea"
+  ],
+  [
+   "\\b(nefro|gastro)esplénic",
+   "\\1esplênic"
+  ],
+  [
+   "\\besplénic",
+   "esplênic"
+  ],
+  [
+   "\\bancóneo\\b",
+   "ancôneo"
+  ],
+  [
+   "\\bPróximamente\\b",
+   "Proximalmente"
+  ],
+  [
+   "\\bpróximamente\\b",
+   "proximalmente"
+  ],
+  [
+   "\\b[Mm]aseteiro\\b",
+   "masseter"
+  ],
+  [
+   "\\bmasetéric",
+   "massetéric"
+  ],
+  [
+   "\\bfemorales\\b",
+   "femorais"
+  ],
+  [
+   "\\bvesicales\\b",
+   "vesicais"
+  ],
+  [
+   "\\bclavicula\\b",
+   "clavícula"
+  ],
+  [
+   "\\blumbosac",
+   "lombossac"
+  ],
+  [
+   "\\blumbossac",
+   "lombossac"
+  ],
+  [
+   "\\blombosacr",
+   "lombossacr"
+  ],
+  [
+   "\\bpara-lumbar\\b",
+   "paralombar"
+  ],
+  [
+   "\\bsublumbar(es)?\\b",
+   "sublombar\\1"
+  ],
+  [
+   "\\bcleidobrachial\\b",
+   "cleidobraquial"
+  ],
+  [
+   "\\bCleidobrachial\\b",
+   "Cleidobraquial"
+  ],
+  [
+   "\\bsupra-espinosa\\b",
+   "supraespinhal"
+  ],
+  [
+   "\\bpólo",
+   "polo"
+  ],
+  [
+   "\\bisquémic",
+   "isquêmic"
+  ],
+  [
+   "\\bolscreenon\\b",
+   "olécrano"
+  ],
+  [
+   "\\b[Ee]nterolitos\\b",
+   "enterólitos"
+  ],
+  [
+   "\\bparésia",
+   "paresia"
+  ],
+  [
+   "\\bpectínio\\b",
+   "pectíneo"
+  ],
+  [
+   "\\b[Pp]ecten do púbic?[oi]s?\\b",
+   "pécten do púbis"
+  ],
+  [
+   "\\b[Aa]cromião\\b",
+   "acrômio"
+  ],
+  [
+   "\\b([Vv])ertebra(s?)\\b",
+   "\\1értebra\\2"
+  ],
+  [
+   "\\bborda external\\b",
+   "borda esternal"
+  ],
+  [
+   "\\bcôndios\\b",
+   "côndilos"
+  ],
+  [
+   "\\b[Gg]astrocnémio",
+   "gastrocnêmio"
+  ],
+  [
+   "\\bcestodos\\b",
+   "cestódeos"
+  ],
+  [
+   "\\bCestodos\\b",
+   "Cestódeos"
+  ],
+  [
+   "\\bnematodo\\b",
+   "nematódeo"
+  ],
+  [
+   "\\btrematodo\\b",
+   "trematódeo"
+  ],
+  [
+   "\\becrinas\\b",
+   "écrinas"
+  ],
+  [
+   "\\bsurcos\\b",
+   "sulcos"
+  ],
+  [
+   "\\bSurcos\\b",
+   "Sulcos"
+  ],
+  [
+   "\\bcorroe\\b",
+   "corrói"
+  ],
+  [
+   "\\bdeciduos\\b",
+   "decíduos"
+  ],
+  [
+   "\\banómal",
+   "anômal"
+  ],
+  [
+   "\\bdiverticulo\\b",
+   "divertículo"
+  ],
+  [
+   "\\b[Tt]onos cardíacos\\b",
+   "sons cardíacos"
+  ],
+  [
+   "\\bvellosidad",
+   "vilosidad"
+  ],
+  [
+   "\\binter-?óse",
+   "interósse"
+  ],
+  [
+   "\\bs?emi-espinhal\\b",
+   "semiespinhal"
+  ],
+  [
+   "\\bfemororrotulian",
+   "femoropatelar"
+  ],
+  [
+   "\\bfemoropatelar[ao]\\b",
+   "femoropatelar"
+  ],
+  [
+   "\\bhipertensão e hipopotasemia\\b",
+   "hipertensão e hipopotassemia"
+  ],
+  [
+   "\\b([Hh])iperpotasemia",
+   "\\1iperpotassemia"
+  ],
+  [
+   "\\bultra-som\\b",
+   "ultrassom"
+  ],
+  [
+   "\\bintersternal",
+   "interesternal"
+  ],
+  [
+   "\\binters?ternebra(is|l)\\b",
+   "interesternebra\\1"
+  ],
+  [
+   "\\bGanglios\\b",
+   "Gânglios"
+  ],
+  [
+   "\\bganglios\\b",
+   "gânglios"
+  ],
+  [
+   "\\bfibula\\b",
+   "fíbula"
+  ],
+  [
+   "\\bBranco (dorsal|ventral|profundo)\\b",
+   "Ramo \\1"
+  ],
+  [
+   "\\bface craniana\\b",
+   "face cranial"
+  ],
+  [
+   "\\bborda craniana\\b",
+   "borda cranial"
+  ],
+  [
+   "\\bventre craniano?a?\\b",
+   "ventre cranial"
+  ],
+  [
+   "\\bextremidade craniana\\b",
+   "extremidade cranial"
+  ],
+  [
+   "\\bperonea terceira\\b",
+   "fibular terceiro"
+  ],
+  [
+   "\\ba fibular terceiro\\b",
+   "o fibular terceiro"
+  ],
+  [
+   "\\bpuxe o tronco\\b",
+   "puxa o tronco"
+  ],
+  [
+   "\\bo manubrio\\b",
+   "o manúbrio"
+  ],
+  [
+   "\\bO manubrio\\b",
+   "O manúbrio"
+  ],
+  [
+   "\\bforamen\\b",
+   "forame"
+  ],
+  [
+   "\\bApóia",
+   "Apoia"
+  ],
+  [
+   "\\b([Mm])asetero",
+   "\\1asseter"
+  ],
+  [
+   "\\bpêlos\\b",
+   "pelos"
+  ],
+  [
+   "\\bhipodermis\\b",
+   "hipoderme"
+  ],
+  [
+   "\\bperitoneo\\b",
+   "peritônio"
+  ],
+  [
+   "\\bténias\\b",
+   "tênias"
+  ],
+  [
+   "\\bpararrotulianos\\b",
+   "parapatelares"
+  ],
+  [
+   "\\bfemoropatelaros\\b",
+   "femoropatelares"
+  ],
+  [
+   "\\bfemorotibiorrotuliana\\b",
+   "femorotibiopatelar"
+  ],
+  [
+   "\\bintercoccig[eé]o\\b",
+   "intercoccígeo"
+  ],
+  [
+   "\\bmilohioideo\\b",
+   "milo-hióideo"
+  ],
+  [
+   "\\btoracolumbar\\b",
+   "toracolombar"
+  ],
+  [
+   "\\bpremolares\\b",
+   "pré-molares"
+  ],
+  [
+   "\\bhemoabd[oó]men\\b",
+   "hemoabdome"
+  ],
+  [
+   "\\bfracturar\\b",
+   "fraturar"
+  ],
+  [
+   "\\bsupraglenóide\\b",
+   "supraglenoidal"
+  ],
+  [
+   "\\bsternebras\\b",
+   "estérnebras"
+  ],
+  [
+   "\\bhipopotasemia\\b",
+   "hipopotassemia"
+  ],
+  [
+   "\\bsupercondílias\\b",
+   "supracondilares"
+  ],
+  [
+   "\\binter-ossea\\b",
+   "interóssea"
+  ],
+  [
+   "\\bseqüestro",
+   "sequestro"
+  ],
+  [
+   "\\b([Pp])ares externais\\b",
+   "\\1ares esternais"
+  ],
+  [
+   "\\busa-se a férula\\b",
+   "usa-se a tala"
+  ],
+  [
+   "\\bférula\\b",
+   "tala"
+  ],
+  [
+   "\\bdo ceco e\\b",
+   "do ceco e"
+  ]
+ ],
+ "por_origem": [
+  [
+   "abomaso",
+   "\\bao abobrinha\\b",
+   "ao abomaso"
+  ],
+  [
+   "abomaso",
+   "\\b[Aa]bobrinha\\b",
+   "abomaso"
+  ],
+  [
+   "cojera",
+   "\\bcócegas pélvicas\\b",
+   "claudicação pélvica"
+  ],
+  [
+   "cojera",
+   "\\b[Cc]ócegas\\b",
+   "claudicação"
+  ],
+  [
+   "cojera",
+   "\\b[Cc]oxeiras?\\b",
+   "claudicação"
+  ],
+  [
+   "manubrio",
+   "\\b[Gg]uidão\\b",
+   "manúbrio"
+  ],
+  [
+   "manubrio",
+   "\\b[Mm]anequim\\b",
+   "manúbrio"
+  ],
+  [
+   "línea temporal",
+   "\\blinha do tempo\\b",
+   "linha temporal"
+  ],
+  [
+   "línea alba",
+   "\\blinha d[oa] (?:nascer do sol|alba|aurora)\\b",
+   "linha alba"
+  ],
+  [
+   "arco costal",
+   "\\b[Aa]rco-íris\\b",
+   "arco costal"
+  ],
+  [
+   "corvejón",
+   "\\b[Cc]orvete\\b",
+   "jarrete"
+  ],
+  [
+   "férula",
+   "\\buma (?:erva|ferrugem)\\b",
+   "uma tala"
+  ],
+  [
+   "férula",
+   "\\bferrugem\\b",
+   "tala"
+  ],
+  [
+   "humeral",
+   "\\bc[óô]ndilo úmido\\b",
+   "côndilo umeral"
+  ],
+  [
+   "atrapamiento",
+   "\\b[Cc]olisão\\b",
+   "encarceramento"
+  ],
+  [
+   "atrapamiento",
+   "\\bcaptura nefro",
+   "encarceramento nefro"
+  ],
+  [
+   "atrapamiento",
+   "\\b[Nn]a encarceramento",
+   "no encarceramento"
+  ],
+  [
+   "impactación",
+   "\\bA colisão\\b",
+   "A impactação"
+  ],
+  [
+   "impactación",
+   "\\b[Cc]olisão\\b",
+   "impactação"
+  ],
+  [
+   "jadeando",
+   "\\bespreitando\\b",
+   "ofegando"
+  ],
+  [
+   "en la canal",
+   "\\b[Nn]o canal\\b",
+   "na carcaça"
+  ],
+  [
+   "M\\. haemolytica",
+   "O Sr\\. Haemolytica",
+   "M. haemolytica"
+  ],
+  [
+   "brida",
+   "\\b[Ff]lange\\b",
+   "brida"
+  ],
+  [
+   "fisis",
+   "\\bfiss\\b",
+   "fise"
+  ],
+  [
+   "cabestrillo",
+   "\\bo cabestrilo torácico\\b",
+   "a cinta torácica"
+  ],
+  [
+   "cabestrillo",
+   "\\bdo qual\\b",
+   "da qual"
+  ],
+  [
+   "portal",
+   "\\bsangue portado\\b",
+   "sangue portal"
+  ],
+  [
+   "osículo",
+   "\\bósculo\\b",
+   "ossículo"
+  ],
+  [
+   "ilion",
+   "\\b[Ii]l[ãi]on?\\b",
+   "ílio"
+  ],
+  [
+   "ilion",
+   "\\b[Íí]leo\\b",
+   "ílio"
+  ],
+  [
+   "vientre",
+   "\\ba barriga muscular\\b",
+   "o ventre muscular"
+  ],
+  [
+   "vientre",
+   "\\b[Ss]ua barriga\\b",
+   "seu ventre"
+  ],
+  [
+   "vientre",
+   "\\buma barriga\\b",
+   "um ventre"
+  ],
+  [
+   "vientre",
+   "\\bA barriga\\b",
+   "O ventre"
+  ],
+  [
+   "vientre",
+   "\\b[Bb]arrigas\\b",
+   "ventres"
+  ],
+  [
+   "vientre",
+   "\\b[Bb]arriga\\b",
+   "ventre"
+  ],
+  [
+   "hacia craneal",
+   "\\bpara o crânio\\b",
+   "em sentido cranial"
+  ],
+  [
+   "hacia craneo?ventral",
+   "\\bpara o crân?io-?ventral\\b",
+   "em sentido cranioventral"
+  ],
+  [
+   "hacia medial",
+   "\\bpara a (?:medula|média)\\b",
+   "em sentido medial"
+  ],
+  [
+   "hacia caudal",
+   "\\bpara (?:o|a) (?:caudal|cauda)\\b",
+   "em sentido caudal"
+  ],
+  [
+   "cóndilo medial",
+   "coloque-[oa] na (?:medula|meia|lado) da tíbia",
+   "côndilo medial da tíbia"
+  ],
+  [
+   "cóndilo lateral",
+   "coloque-[oa] no lado da tíbia",
+   "côndilo lateral da tíbia"
+  ],
+  [
+   "escotadura",
+   "\\bum decote\\b",
+   "uma incisura"
+  ],
+  [
+   "escotadura",
+   "\\bno decote\\b",
+   "na incisura"
+  ],
+  [
+   "escotadura",
+   "\\bao decote\\b",
+   "à incisura"
+  ],
+  [
+   "escotadura",
+   "\\bdo decote\\b",
+   "da incisura"
+  ],
+  [
+   "escotadura",
+   "\\bo decote\\b",
+   "a incisura"
+  ],
+  [
+   "escotadura",
+   "\\bdecote\\b",
+   "incisura"
+  ],
+  [
+   "escotadura",
+   "\\bdecotes\\b",
+   "incisuras"
+  ],
+  [
+   "escotadura",
+   "\\bincisura isquiático\\b",
+   "incisura isquiática"
+  ],
+  [
+   "colon con gas",
+   "\\bcólon gástico\\b",
+   "cólon com gás"
+  ],
+  [
+   "infraespinos",
+   "\\b[Ss]ubespinho\\b",
+   "infraespinhal"
+  ],
+  [
+   "infraespinos",
+   "\\bsubespinhosa\\b",
+   "infraespinhal"
+  ],
+  [
+   "aleteo",
+   "\\baleteio\\b",
+   "flutter"
+  ],
+  [
+   "caña",
+   "\\b[Cc]ana\\b",
+   "canela"
+  ],
+  [
+   "bulla",
+   "\\b[Bb]olha(s?) timpânica",
+   "bula\\1 timpânica"
+  ],
+  [
+   "pezuña",
+   "\\bno peito\\b",
+   "no casco"
+  ],
+  [
+   "navicular",
+   "\\bosso da nave\\b",
+   "osso navicular"
+  ],
+  [
+   "cojín|navicular",
+   "\\bda nave\\b",
+   "do navicular"
+  ],
+  [
+   "ventral",
+   "\\bserra ventral\\b",
+   "serrátil ventral"
+  ],
+  [
+   "serrato",
+   "\\b[Aa] serra\\b",
+   "o serrátil"
+  ],
+  [
+   "serrato",
+   "\\bda serr",
+   "do serr"
+  ],
+  [
+   "serrato",
+   "\\bserrato\\b",
+   "serrátil"
+  ],
+  [
+   "yegua",
+   "\\b[Yy]egua",
+   "égua"
+  ],
+  [
+   "rumen",
+   "\\b[Rr]umen\\b",
+   "rúmen"
+  ],
+  [
+   "foramen",
+   "\\bforamen magnum\\b",
+   "forame magno"
+  ],
+  [
+   "colédoco",
+   "\\b[Cc]oledoco\\b",
+   "colédoco"
+  ],
+  [
+   "tenia",
+   "\\bténia\\b",
+   "tênia"
+  ],
+  [
+   "grupa",
+   "\\bdo grupo do cavalo\\b",
+   "da garupa do cavalo"
+  ],
+  [
+   "raíz|raíces",
+   "\\bo fiso\\b",
+   "a raiz"
+  ],
+  [
+   "perineo",
+   "\\bperineo\\b",
+   "períneo"
+  ],
+  [
+   "cardias",
+   "\\bcárdio\\b",
+   "cárdia"
+  ],
+  [
+   "esternebra",
+   "\\bdos esternões\\b",
+   "das estérnebras"
+  ],
+  [
+   "duodenitis",
+   "yeyunite",
+   "jejunite"
+  ],
+  [
+   "carbunco",
+   "\\b[Cc]arbunco\\b",
+   "carbúnculo"
+  ],
+  [
+   "tábanos",
+   "\\btabanos\\b",
+   "mutucas"
+  ],
+  [
+   "craneal al",
+   "\\bcrânio ao\\b",
+   "cranial ao"
+  ],
+  [
+   "craneal a la",
+   "\\bcrânio à\\b",
+   "cranial à"
+  ],
+  [
+   "golpe de calor",
+   "golpe de calor",
+   "insolação"
+  ],
+  [
+   "nasolabial",
+   "nasobábico",
+   "nasolabial"
+  ],
+  [
+   "cruz",
+   "\\ba cruz\\b",
+   "a cernelha"
+  ],
+  [
+   "cruz",
+   "\\bda cruz\\b",
+   "da cernelha"
+  ],
+  [
+   "cruz",
+   "\\bna cruz\\b",
+   "na cernelha"
+  ],
+  [
+   "cruz",
+   "\\bà cruz\\b",
+   "à cernelha"
+  ],
+  [
+   "cojera",
+   "\\b[Cc]óce(?:ga|ira)s?\\b",
+   "claudicação"
+  ],
+  [
+   "cojera",
+   "\\b[Cc]oceiras?\\b",
+   "claudicação"
+  ],
+  [
+   "\\bcelo\\b",
+   "\\b[Zz]elo\\b",
+   "cio"
+  ],
+  [
+   "(el|del|al) ciego",
+   "\\b[Cc]ego\\b",
+   "ceco"
+  ],
+  [
+   "fisis",
+   "\\b[Ff]isiologia\\b",
+   "fise"
+  ],
+  [
+   "craneoventral",
+   "\\bpara o crânioventral\\b",
+   "em sentido cranioventral"
+  ],
+  [
+   "craneoventral",
+   "crânioventral",
+   "cranioventral"
+  ],
+  [
+   "abomaso",
+   "\\babomassamento\\b",
+   "abomaso"
+  ],
+  [
+   "masetero",
+   "\\b[Mm]asteiro\\b",
+   "masseter"
+  ],
+  [
+   "paracondilar",
+   "\\bparacondimentar\\b",
+   "paracondilar"
+  ],
+  [
+   "esternomastoideo",
+   "\\b[Ee]xternomastoide\\b",
+   "esternomastóideo"
+  ],
+  [
+   "cresta del|borde craneal",
+   "\\bborda do crânio\\b",
+   "borda cranial"
+  ],
+  [
+   "carbunco",
+   "\\bcarbuno\\b",
+   "carbúnculo"
+  ],
+  [
+   "suprahamato",
+   "\\bsupra-?hamato\\b",
+   "supra-hamato"
+  ],
+  [
+   "suprahumeral|xifohumeral",
+   "\\bxifihumeral\\b",
+   "xifoumeral"
+  ],
+  [
+   "tenia",
+   "\\btínia\\b",
+   "tênia"
+  ],
+  [
+   "tercer[ao]? peron",
+   "\\b[Pp]eriana\\b",
+   "fibular"
+  ],
+  [
+   "tensa|escotadura vascular",
+   "\\bincisura vascular no qual\\b",
+   "incisura vascular na qual"
+  ],
+  [
+   "tercera peronea|tercer peroneo",
+   "\\bda terceira fibular\\b",
+   "do fibular terceiro"
+  ],
+  [
+   "lomo|cruz",
+   "\\bcom o pescoço e a cruz\\b",
+   "com o pescoço e a cernelha"
+  ],
+  [
+   "hacia craneal",
+   "direto para o crânio\\b",
+   "em sentido cranial"
+  ],
+  [
+   "cr[ae]nioventral|cranioventral",
+   "\\b(?:para o )crânioventral\\b",
+   "em sentido cranioventral"
+  ],
+  [
+   "sostén",
+   "\\bde sutiã\\b",
+   "de sustentação"
+  ],
+  [
+   "casco",
+   "\\b[Cc]apacete(s?)\\b",
+   "casco\\1"
+  ],
+  [
+   "tejuelo",
+   "\\bou texugo\\b",
+   "ou tecla"
+  ],
+  [
+   "tejuelo",
+   "\\bo texugo\\b",
+   "a falange distal"
+  ],
+  [
+   "tejuelo",
+   "\\bdo texugo\\b",
+   "da falange distal"
+  ],
+  [
+   "tejuelo",
+   "\\b[Tt]exugo\\b",
+   "falange distal"
+  ],
+  [
+   "grupa",
+   "\\bdo grupo\\b",
+   "da garupa"
+  ],
+  [
+   "grupa",
+   "\\bo grupo\\b",
+   "a garupa"
+  ],
+  [
+   "fisis",
+   "\\b(a|da|na) fissão\\b",
+   "\\1 fise"
+  ],
+  [
+   "fisarias",
+   "\\bde fissão\\b",
+   "da fise"
+  ],
+  [
+   "fisaria",
+   "\\bfissárias\\b",
+   "da fise"
+  ],
+  [
+   "frenadas",
+   "\\btravagens\\b",
+   "freadas"
+  ],
+  [
+   "\\baxis\\b",
+   "\\b(d?n?o) eixo\\b",
+   "\\1 áxis"
+  ],
+  [
+   "bolsa",
+   "\\b([dn]?)o saco\\b",
+   "\\1a bolsa"
+  ],
+  [
+   "cuartilla",
+   "\\bquartilha\\b",
+   "quartela"
+  ],
+  [
+   "haustras",
+   "\\bhastes\\b",
+   "haustros"
+  ],
+  [
+   "menudillo",
+   "\\bpeito\\b",
+   "boleto"
+  ],
+  [
+   "pezuña",
+   "\\bpeito\\b",
+   "casco"
+  ],
+  [
+   "\\bciego\\b(?!s)",
+   "\\b[Cc]ego\\b",
+   "ceco"
+  ],
+  [
+   "tracciona",
+   "\\bpuxe\\b",
+   "puxa"
+  ],
+  [
+   "termina en",
+   "\\b[Tt]ermine\\b",
+   "termina"
+  ],
+  [
+   "gasto",
+   "\\bdespesa muscular\\b",
+   "gasto muscular"
+  ],
+  [
+   "\\bsilla\\b",
+   "\\bcadeira\\b",
+   "sela"
+  ],
+  [
+   "jinete.*",
+   "\\bmuito longo segura\\b",
+   "longuíssimo sustenta"
+  ],
+  [
+   "abomaso",
+   "\\b[Aa]bomin(?:ável|al|ado|oso)\\b",
+   "abomaso"
   ]
  ]
 }

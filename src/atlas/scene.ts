@@ -87,7 +87,9 @@ function cuboRuido() {
 }
 const FRAG_TECIDO = `varying float vAo; varying float vTendao; varying vec3 vRep; varying vec4 vEixo; uniform float uAo;
   uniform mediump sampler3D uRuido; float ruido(vec3 p) { return texture(uRuido, p / 32.).r; }
-  float feixe(vec3 p, vec3 e, float n) { float a = dot(p, e); return ruido((p - e * a) * n + e * a * n * .045); }
+  // a leitura comum da textura emenda as amostras em linha reta e a fibra ganha degraus de perto; esta curva tira os degraus
+  float liso(vec3 p) { p -= .5; vec3 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6. - 15.) + 10.); return ruido(i + f + .5); }
+  float feixe(vec3 p, vec3 e, float n) { float a = dot(p, e); return liso((p - e * a) * n + e * a * n * .014); }
   vec3 relevo(vec3 pos, vec3 n, float h, float lado) { vec3 dx = dFdx(pos), dy = dFdy(pos), r1 = cross(dy, n), r2 = cross(n, dx); float d = dot(dx, r1) * lado;
     vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(d) * n - g); }
 `;
@@ -101,26 +103,26 @@ const FRAG_COR = `float altura = 0., rugoso = 0.; float passo = length(fwidth(vR
       float g = 1. - smoothstep(.0008, .0026, passo), f = 1. - smoothstep(.0002, .0008, passo);
       float c = feixe(vRep + 1.3, vEixo.xyz, 120.) - .5;
       float a = feixe(vRep, vEixo.xyz, 330.), b = f > .01 ? feixe(vRep + 3.7, vEixo.xyz, 1100.) : .5;
-      float fibra = c * .55 + (a - .5) * .95 * g + (b - .5) * .7 * f;
-      diffuseColor.rgb *= 1. + fibra * mix(.85, .25, t); altura = fibra * .0008;
+      float fibra = c * .55 + (a - .5) * .8 * g + (b - .5) * .45 * f;
+      diffuseColor.rgb *= 1. + fibra * mix(.85, .25, t); altura = fibra * .0006;
     }
     #endif
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .74, .64) * (.94 + .12 * ruido(vRep * 60.)), t * .92); rugoso = -.10 * t;
     vec3 fundo = mix(vec3(.16, .022, .018), vec3(.33, .22, .15), t);
   #elif defined(OSSO)
     float mancha = ruido(vRep * 34.) * .6 + ruido(vRep * 90.) * .4;
-    diffuseColor.rgb *= mix(vec3(.90, .83, .71), vec3(1.04, 1.03, 1.), mancha);
+    diffuseColor.rgb *= mix(vec3(.91, .87, .80), vec3(1.03, 1.025, 1.01), mancha);
     #ifndef LEVE
     float poro = ruido(vRep * 700.); float fp = 1. - smoothstep(.0004, .0016, passo); altura = (poro - .5) * .00022 * fp; rugoso = .1;
     #endif
-    vec3 fundo = vec3(.27, .15, .075);
+    vec3 fundo = vec3(.24, .16, .105);
   #else
     vec3 fundo = diffuseColor.rgb * diffuseColor.rgb * .35;
   #endif
   diffuseColor.rgb = mix(fundo * .6, diffuseColor.rgb, smoothstep(.04, .82, luz));
   #ifdef LEVE
     // sem reflexo de luz branca a cor fica crua; mistura um pouco do tom de brilho que o modo completo tem
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .42, .38), .13 * luz);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.53, .42, .40), .13 * luz);
   #endif`;
 interface Margens { t: number; r: number; b: number; l: number }
 type Classe = [number, number, number, number];
@@ -284,7 +286,7 @@ export class AtlasScene {
   private refazSombra() { if (this.renderer) this.renderer.shadowMap.needsUpdate = true; this.dirty = true; }
 
   private material(system: SystemId) {
-    const info = SYSTEMS.find((s) => s.id === system)!, cor = ({ muscular: '#96463c', skeletal: '#d8cfba', connective: '#cbc6b2' } as Partial<Record<SystemId, string>>)[system] ?? info.cor;
+    const info = SYSTEMS.find((s) => s.id === system)!, cor = ({ muscular: '#84423f', skeletal: '#d9d4c8', connective: '#cbc6b2' } as Partial<Record<SystemId, string>>)[system] ?? info.cor;
     const skin = system === 'integumentary';
     const base = { color: cor, side: T.DoubleSide, transparent: skin, opacity: skin ? 0.12 : 1, depthWrite: !skin };
     const leve = this.qualidade === 'leve';

@@ -12,6 +12,10 @@ cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
 SP = {'dog': 'cachorro', 'cat': 'gato', 'horse': 'cavalo', 'cow': 'vaca'}
 GLOSS = json.load(open(os.path.join(AQUI, 'glossario-animais.json')))
 
+# Origem, inserção e nervos usam o dicionário, que não inventa; só o que falta nele vai para o tradutor.
+sys.path.insert(0, AQUI)
+from dicionario_anatomia import traduz as dicionario
+fato = lambda f: REVISADAS.get(f) or dicionario(f)[0]
 # Frases revisadas à mão mandam sobre a tradução automática.
 REVISADAS = json.load(open(os.path.join(AQUI, 'traducoes-revisadas.json')))
 # Termos que confundem o tradutor: trocados no espanhol ANTES de traduzir.
@@ -55,8 +59,9 @@ if os.environ.get("DUMP"):
     ti = {x["t"] + ".": 1 for x in patol.values()}
     print(json.dumps([[f, cache.get(f)] for f in ac], ensure_ascii=False)); print(json.dumps([[f, cache.get(f)] for f in ti], ensure_ascii=False)); sys.exit()
 fila, vistos = [], set()
-def pede(p):
+def pede(p, fatos=False):
     for f in frases(limpo(p)):
+        if fatos and fato(f): continue
         if f not in REVISADAS and antes(f) not in cache and f not in vistos: vistos.add(f); fila.append(antes(f))
 # do mais útil para o menos: resumo, fatos, texto geral, clínica
 for campo in (('r',), ('a', 'o', 'i', 'n'), ('geral',), ('k',), ('c',)):
@@ -64,7 +69,7 @@ for campo in (('r',), ('a', 'o', 'i', 'n'), ('geral',), ('k',), ('c',)):
         for x in fichas[sp].values():
             for c in campo:
                 v = x[c]
-                for p in ([v] if isinstance(v, str) else v): pede(p)
+                for p in ([v] if isinstance(v, str) else v): pede(p, c in ('o', 'i', 'n'))
     if campo == ('r',):
         for x in patol.values(): pede(x['t'] + '.'); pede(x['r'])
 print(len(fila), 'frases para traduzir,', len(cache), 'prontas', flush=True)
@@ -87,22 +92,39 @@ if fila:
         gravar(); print(min(len(fila), g + B * 20), '/', len(fila), f'{time.time() - ini:.0f}s', flush=True)
         if time.time() - ini > LIMITE: print('tempo esgotado; rode de novo para continuar'); break
 
+def troca(a, b, s):  # mantém a maiúscula de quem estava em maiúscula
+    def um(m): x = m.expand(b); return x[:1].upper() + x[1:] if m.group(0)[:1].isupper() else x
+    return re.sub(a, um, s)
+def por_origem(es, s):
+    """corrige só quando a palavra em espanhol confirma o sentido (ex.: abomaso, que virou "abobrinha")"""
+    for e, a, b in GLOSS['por_origem']:
+        if re.search(e, es, re.I): s = troca(a, b, s)
+    return s
 def arruma(s):
     s = re.sub(r'^(Este|Esta|Isto|Isso|Ele|Ela) (?=[a-zç])', '', s); return s[:1].upper() + s[1:]
 def corrige(s):
-    for a, b in GLOSS['trocas']: s = re.sub(a, b, s)
+    for a, b in GLOSS['trocas']: s = troca(a, b, s)
     return s[:1].upper() + s[1:]
 def tr(p):
     fs = frases(limpo(p))
-    return corrige(' '.join(REVISADAS.get(f) or arruma(cache[antes(f)]) for f in fs)) if fs and all(f in REVISADAS or antes(f) in cache for f in fs) else ''
+    return corrige(' '.join(REVISADAS.get(f) or arruma(por_origem(f, cache[antes(f)])) for f in fs)) if fs and all(f in REVISADAS or antes(f) in cache for f in fs) else ''
 trl = lambda v: ' '.join(x for x in (tr(p) for p in v) if x)
+def trf(v):
+    t, fora = [], []
+    for p in v:
+        for f in frases(limpo(p)):
+            x = fato(f)
+            if not x: fora.append(f); x = tr(f)
+            if x: t.append(x if re.search(r'[.:;!?]$', x) else x + ';')
+    if fora: print('fora do dicionário:', fora)
+    return re.sub(r';$', '.', ' '.join(t))
 faltam = 0
 for sp, pt in SP.items():
     out = {}
     for slug, x in fichas[sp].items():
         titulo = GLOSS['titulos'].get(slug)
         if not titulo: faltam += 1; titulo = x['nav']
-        y = dict(t=GLOSS['por_animal'].get(f'{pt}/{slug}', titulo), r=tr(x['r']), g=trl(x['geral']), k=[q for q in (tr(p) for p in x['k']) if q], o=trl(x['o']), i=trl(x['i']), a=trl(x['a']), n=trl(x['n']), c=trl(x['c']), rev=x['rev'], d=x['d'])
+        y = dict(t=GLOSS['por_animal'].get(f'{pt}/{slug}', titulo), r=tr(x['r']), g=trl(x['geral']), k=[q for q in (tr(p) for p in x['k']) if q], o=trf(x['o']), i=trf(x['i']), a=trl(x['a']), n=trf(x['n']), c=trl(x['c']), rev=x['rev'], d=x['d'])
         out[slug] = {k: v for k, v in y.items() if v}
     usadas = {d for x in fichas[sp].values() for d in x['d']}
     doencas = {d: dict(t=tr(patol[d]['t'] + '.').rstrip('.'), r=tr(patol[d]['r'])) for d in sorted(usadas) if d in patol}
